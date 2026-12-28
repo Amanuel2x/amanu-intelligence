@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Connect the Amanu Intelligence stack to Claude Code in one command.
-#   bash setup.sh              core: amanu-intelligence + ponytail + frontend-design
-#   bash setup.sh --full       core + ecc + vercel + ruflo-core + ruflo-cost-tracker
+#   bash setup.sh              core: amanu-intelligence (18 skills inside) + frontend-design
+#   bash setup.sh --full       core + optional extras: ecc, ponytail, vercel, ruflo-core, ruflo-cost-tracker
 #   bash setup.sh --tune       also default subagents to Sonnet in ~/.claude/settings.json (backed up first)
 #   bash setup.sh --dry-run    print what would run, change nothing
 set -euo pipefail
@@ -29,14 +29,14 @@ run() {
 # marketplace repo, then the plugins to install from it as name@marketplace
 run claude plugin marketplace add "$OWNER/amanu-intelligence"
 run claude plugin install amanu-intelligence@amanu-intelligence
-run claude plugin marketplace add "$OWNER/ponytail"
-run claude plugin install ponytail@ponytail
 # frontend-design and vercel come from the official marketplace every install already has
 run claude plugin install frontend-design@claude-plugins-official
 
 if [ "$FULL" = 1 ]; then
   run claude plugin marketplace add "$OWNER/ECC"
   run claude plugin install ecc@ecc
+  run claude plugin marketplace add "$OWNER/ponytail"
+  run claude plugin install ponytail@ponytail
   run claude plugin install vercel@claude-plugins-official
   run claude plugin marketplace add "$OWNER/ruflo"
   run claude plugin install ruflo-core@ruflo

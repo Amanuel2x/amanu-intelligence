@@ -1,5 +1,5 @@
 // Adapted from Afterglow (MIT, (c) Daniel Schmidt), item "button". https://afterglow.thebuilder.dk
-// Changes: import paths, no all-caps.
+// Changes: import paths, no all-caps, a border with 3:1 contrast.
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
@@ -19,7 +19,7 @@ const buttonVariants = cva(
         sm: "h-8 gap-1.5 px-2.5 text-2xs",
       },
       variant: {
-        outline: "border-line-strong text-foreground hover:-translate-y-px hover:bg-surface-2 active:translate-y-px",
+        outline: "border-faint text-foreground hover:-translate-y-px hover:bg-surface-2 active:translate-y-px",
       },
     },
   }

@@ -1,6 +1,7 @@
 {
   "name": "amanu-intelligence",
   "owner": { "name": "Amanuel" },
+  "metadata": { "description": "Amanu Intelligence, a routing plugin for Claude Code." },
   "plugins": [
     {
       "name": "amanu-intelligence",
