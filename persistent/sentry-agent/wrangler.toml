@@ -1,0 +1,15 @@
+# amanu-sentry-agent (Cloudflare Worker, free plan). Deploy from this folder with: npx wrangler deploy
+# Secrets, each typed at a hidden prompt: npx wrangler secret put SENTRY_CLIENT_SECRET | SLACK_BOT_TOKEN | GH_DISPATCH_TOKEN
+name = "amanu-sentry-agent"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+GH_REPO = "your-org/your-repo"       # the repo that holds .github/workflows/sentry-fix.yml
+SLACK_CHANNEL = "YOUR_CHANNEL_ID"    # the channel id, not the name
+MAX_RUNS_PER_DAY = "5"
+
+[[kv_namespaces]]
+binding = "STATE" # issue:<id> = already handled; runs:<YYYY-MM-DD> = runs started that UTC day
+id = "YOUR_KV_NAMESPACE_ID" # from: npx wrangler kv namespace create amanu-sentry-agent

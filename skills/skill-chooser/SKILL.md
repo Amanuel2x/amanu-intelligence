@@ -10,7 +10,7 @@ argument-hint: "[task description]"
 Task: $ARGUMENTS
 
 Project root: !`git rev-parse --show-toplevel 2>/dev/null || pwd`
-Stack markers: !`ls -d package.json pyproject.toml requirements.txt go.mod Cargo.toml wrangler.toml next.config.* vite.config.* docs/ARCHI.md docs/adr .gitnexus graphify-out 2>/dev/null | tr '\n' ' ' || true`
+Stack markers: !`for f in package.json pyproject.toml requirements.txt go.mod Cargo.toml wrangler.toml docs/ARCHI.md docs/adr .gitnexus graphify-out; do [ -e "$f" ] && printf "%s " "$f"; done; true`
 
 Run the five steps in order. The routing turn costs under 150 words of output. Then do the work in the same turn. This skill routes. It does not replace doing the task.
 

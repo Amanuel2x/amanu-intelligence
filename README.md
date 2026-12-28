@@ -1,6 +1,6 @@
 <!-- amanu-ascii-logo -->
 <p align="center">
-  <img src="assets/logo.png" width="480" alt="Amanu Intelligence">
+  <img src="assets/banner.svg" width="100%" alt="Amanu Intelligence. A prompt flows into the skill chooser, which routes work to a Haiku scout, a Sonnet builder, or the main thread.">
 </p>
 
 <h1 align="center">Amanu Intelligence</h1>
@@ -51,6 +51,37 @@ claude plugin install amanu-intelligence@amanu-intelligence
 | `amanu` and `amanu-watcher` skills | The research stage and the autonomous lane described below. |
 
 Every turn, Claude re-reads the whole conversation, so cost is turns multiplied by context size. The chooser keeps both small. It never switches model mid-task because that throws away the prompt cache. It loads a skill only when its step arrives. It asks the code graph before it greps. It trims test and log output before it reaches context.
+
+## ✦ One-command setup
+
+```bash
+git clone https://github.com/Amanuel2x/amanu-intelligence && bash amanu-intelligence/setup.sh
+```
+
+Add `--full` for the whole stack, `--tune` to default subagents to Sonnet, or `--dry-run` to see what it would do first.
+
+Prefer to let Claude do it? Paste the prompt in [SETUP_PROMPT.md](SETUP_PROMPT.md) into a new session. It installs, audits your usage, and asks before it changes any setting.
+
+## ✦ The stack
+
+Every plugin is installed from a fork under this account, so the versions your friends get are the ones tested here.
+
+| Plugin | Profile | What it adds | Source | License |
+|---|---|---|---|---|
+| amanu-intelligence | core | Chooser, scout and builder agents, prompt hook, audit, research stage, watcher | this repo | MIT |
+| ponytail | core | Smallest working diff, no over-building | [fork](https://github.com/Amanuel2x/ponytail) of DietrichGebert/ponytail | MIT |
+| frontend-design | core | Design direction for UI work | official marketplace | Apache-2.0 |
+| ecc | full | Planning, TDD, review agents, verification | [fork](https://github.com/Amanuel2x/ECC) of affaan-m/ECC | MIT |
+| ruflo-core, ruflo-cost-tracker | full | Cost tracking and reports | [fork](https://github.com/Amanuel2x/ruflo) of ruvnet/ruflo | MIT |
+| vercel | full | Vercel platform skills | official marketplace | Apache-2.0 |
+
+Everything written in this repo is MIT. The two Apache-2.0 plugins keep their own license, which is just as permissive for use and forking. They install from the official marketplace that ships with Claude Code. A [fork](https://github.com/Amanuel2x/claude-plugins-official) is kept as a backup.
+
+To install from your own forks, set `AMANU_OWNER` before running `setup.sh`.
+
+## ✦ Persistent fix agent
+
+An always-on agent that turns a production error into a pull request. A Sentry alert hits a small Cloudflare Worker, which starts a GitHub workflow that runs Claude on a read-only checkout and opens a PR for review. It never merges and never deploys. Setup is in [persistent/sentry-agent](persistent/sentry-agent/README.md).
 
 ## ✦ What is Amanu Intelligence?
 
