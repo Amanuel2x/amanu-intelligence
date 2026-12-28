@@ -1,9 +1,11 @@
 import { domAnimation, LazyMotion, MotionConfig } from "motion/react"
 import { StrictMode, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { createRoot } from "react-dom/client"
-import { BarChart3, Boxes, Command as CommandIcon, Copy, ExternalLink, Heart, Search, TextSearch } from "lucide-react"
-import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
-import { TooltipProvider } from "@/components/ui/tooltip"
+import { BarChart3, Boxes, Copy, ExternalLink, Heart, Search, TextSearch } from "lucide-react"
+import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/afterglow/command"
+import { TooltipProvider } from "@/components/afterglow/tooltip"
+import { Caret } from "@/components/afterglow/caret"
+import { Kbd } from "@/components/afterglow/kbd"
 import { copyText, REPO_URL } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { About } from "@/views/about"
@@ -65,48 +67,42 @@ function App() {
   const copy = (text: string) => async () => setToast((await copyText(text)) ? `Copied ${text}` : "Copy failed")
 
   return (
-    <div className="min-h-dvh md:flex">
-      <a href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus() }} className="sr-only z-50 rounded bg-card p-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
+    <div className="min-h-dvh">
+      <a href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus() }} className="sr-only z-50 bg-surface p-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
 
-      <aside className="z-20 flex shrink-0 flex-col border-border bg-rail max-md:flex-row max-md:items-center max-md:justify-between max-md:border-b max-md:px-4 max-md:py-3 md:sticky md:top-0 md:h-dvh md:w-52 md:border-r md:p-4">
-        <a href="#recall" className="rounded-md px-2 font-mono leading-tight md:mt-3">
-          <span className="block text-lg font-bold tracking-tight">
-            amanu<span aria-hidden="true" className="ml-1 inline-block h-[0.95em] w-[0.5em] translate-y-[0.1em] bg-cyan" />
-          </span>
-          <span className="block text-[0.65rem] text-muted-foreground">intelligence</span>
+      {/* tmux-style bar: name, numbered windows, command key. Windows move to the bottom on phones. */}
+      <header className="sticky top-0 z-20 flex h-12 items-stretch border-b border-line bg-background font-mono">
+        <a href="#recall" className="flex items-center gap-2 px-4 text-sm font-extrabold tracking-tight focus-visible:-outline-offset-2 md:border-r md:border-line">
+          amanu<Caret className="h-4 w-2" />
+          <span className="text-2xs font-normal text-muted-foreground max-lg:hidden">intelligence</span>
         </a>
-
-        <nav aria-label="Views" className="max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:border-t max-md:bg-rail max-md:pb-[env(safe-area-inset-bottom)] md:mt-10">
-          <ul className="flex md:flex-col md:gap-1">
+        <nav aria-label="Views" className="max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:border-t max-md:border-line max-md:bg-background max-md:pb-[env(safe-area-inset-bottom)] md:flex">
+          <ul className="flex">
             {VIEWS.map(({ id, name, icon: Icon }) => (
-              <li key={id} className="max-md:flex-1">
+              <li key={id} className="flex max-md:flex-1">
                 <a
                   href={"#" + id}
                   aria-current={view === id ? "page" : undefined}
                   className={cn(
-                    "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground max-md:flex-col max-md:gap-1 max-md:rounded-none max-md:py-2.5 max-md:text-xs max-md:focus-visible:-outline-offset-2",
-                    view === id && "bg-accent text-foreground max-md:bg-transparent",
+                    "flex w-full items-center justify-center gap-2 border-line px-4 text-xs font-medium text-muted-foreground hover:bg-surface-2 hover:text-foreground focus-visible:-outline-offset-2 max-md:flex-col max-md:gap-1 max-md:py-2.5 max-md:text-2xs md:border-r",
+                    view === id && "bg-accent text-accent-ink hover:bg-accent hover:text-accent-ink focus-visible:outline-accent-ink",
                   )}
                 >
-                  {view === id && <span aria-hidden="true" className="absolute bg-cyan max-md:inset-x-6 max-md:top-0 max-md:h-0.5 md:inset-y-2 md:left-0 md:w-0.5" />}
-                  <Icon className={cn("size-4.5", view === id && "text-cyan")} aria-hidden="true" />
+                  <Icon className="size-4" aria-hidden="true" />
                   {name}
                 </a>
               </li>
             ))}
           </ul>
         </nav>
-
-        <button type="button" onClick={() => setPalette(true)} aria-keyshortcuts="Meta+K Control+K" className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground md:mt-auto">
-          <CommandIcon className="size-4" aria-hidden="true" />
+        <button type="button" onClick={() => setPalette(true)} aria-keyshortcuts="Meta+K Control+K" className="ml-auto flex items-center gap-2 border-l border-line px-4 text-xs text-muted-foreground hover:bg-surface-2 hover:text-foreground focus-visible:-outline-offset-2">
           Commands
-          <kbd className="ml-auto text-xs max-md:hidden">{/Mac|iP/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+          <Kbd>{/Mac|iP/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</Kbd>
         </button>
-      </aside>
+      </header>
 
-      <main id="main" tabIndex={-1} className="relative min-w-0 flex-1 outline-none">
-        <div aria-hidden="true" className="board pointer-events-none absolute inset-x-0 top-0 h-80 opacity-60" />
-        <div className="relative mx-auto w-full max-w-3xl px-4 pt-8 pb-28 sm:px-8 md:pt-14 md:pb-20">
+      <main id="main" tabIndex={-1} className="min-w-0 outline-none">
+        <div className="mx-auto w-full max-w-4xl px-4 pt-8 pb-28 sm:px-8 md:pt-12 md:pb-20">
           <section hidden={view !== "recall"} aria-label="Recall"><Recall inputRef={search} /></section>
           <section hidden={view !== "usage"} aria-label="Usage"><Usage active={view === "usage"} /></section>
           {view === "stack" && <section aria-label="Stack"><Stack /></section>}
@@ -119,9 +115,9 @@ function App() {
         onOpenChange={setPalette}
         title="Command palette"
         description="Jump to a view or run a command"
-        showCloseButton={false}
-        className="top-[18%] translate-y-0 border-border shadow-2xl shadow-black/60"
+        className="top-[18%] translate-y-0"
       >
+        <Command>
         <CommandInput placeholder="Type a command" />
         <CommandList className="max-h-[min(420px,60dvh)]">
           <CommandEmpty>No command matches.</CommandEmpty>
@@ -153,10 +149,11 @@ function App() {
             </CommandItem>
           </CommandGroup>
         </CommandList>
+        </Command>
       </CommandDialog>
 
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 md:bottom-6">
-        {toast && <span className="rounded-full border border-cyan/50 bg-popover px-4 py-2 text-sm shadow-xl">{toast}</span>}
+        {toast && <span className="border border-accent bg-surface px-4 py-2 font-mono text-xs">{toast}</span>}
       </div>
     </div>
   )
@@ -166,7 +163,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <LazyMotion features={domAnimation} strict>
     <MotionConfig reducedMotion="user">
-      <TooltipProvider delayDuration={300}>
+      <TooltipProvider delay={300}>
         <App />
       </TooltipProvider>
     </MotionConfig>

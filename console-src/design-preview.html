@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Console design preview</title>
+<style>
+:root{--bg:#0c0c0c;--surface:#141414;--surface-2:#1c1c1c;--border:#262626;--border-strong:#3a3a3a;--text:#ededed;--text-muted:#a1a1a1;--text-faint:#848484;--accent:#f0a63a;--accent-ink:#0c0c0c;--accent-2:#8aa4c8;--danger:#e5484d;color-scheme:dark}
+body{margin:0 auto;max-width:960px;padding:24px;background:var(--bg);color:var(--text);font:14px/1.5 ui-monospace,Menlo,monospace}
+h2{font-size:14px;margin:24px 0 8px;border-bottom:1px solid var(--border);padding-bottom:4px}
+.g{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.sw,.card{background:var(--surface);border:1px solid var(--border);padding:8px}
+.sw i{display:block;height:32px;border:1px solid var(--border-strong);margin-bottom:6px}
+small{color:var(--text-muted);font-size:11px}
+.btn{display:inline-block;padding:8px 14px;border:1px solid var(--border-strong);margin-right:8px;font-weight:700}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.focus{outline:2px solid var(--accent);outline-offset:2px}
+.b{display:inline-block;border:1px solid var(--border-strong);padding:0 6px;font-size:11px;margin-right:8px}
+.b:before{content:"";display:inline-block;width:6px;height:6px;margin-right:4px;border:1px solid currentColor}
+.f:before{background:currentColor}
+.steel{color:var(--accent-2);border-color:var(--accent-2)}.amber{color:var(--accent);border-color:var(--accent)}
+table{width:100%;border-collapse:collapse;background:var(--surface)}td,th{text-align:left;padding:8px 10px;border:solid var(--border);border-width:0 0 1px}
+.card{border-left:2px solid var(--accent-2);padding:0}.card div{padding:8px 12px}.card pre{margin:0;padding:8px 12px;background:var(--bg);border-top:1px solid var(--border);color:var(--text-muted)}
+.faint{color:var(--text-faint)}
+.h{display:inline-block;width:24px;height:24px;margin-right:4px}
+</style></head><body>
+<h1>Console design preview</h1>
+<h2>Colour</h2><div class="g"><div class="sw"><i style="background:var(--bg)"></i><b>bg</b><br>#0c0c0c<br><small>1.00 on bg / 1.06 on surface</small></div><div class="sw"><i style="background:var(--surface)"></i><b>surface</b><br>#141414<br><small>1.06 on bg / 1.00 on surface</small></div><div class="sw"><i style="background:var(--surface-2)"></i><b>surface-2</b><br>#1c1c1c<br><small>1.15 on bg / 1.08 on surface</small></div><div class="sw"><i style="background:var(--border)"></i><b>border</b><br>#262626<br><small>1.29 on bg / 1.22 on surface</small></div><div class="sw"><i style="background:var(--border-strong)"></i><b>border-strong</b><br>#3a3a3a<br><small>1.72 on bg / 1.62 on surface</small></div><div class="sw"><i style="background:var(--text)"></i><b>text</b><br>#ededed<br><small>16.71 on bg / 15.74 on surface</small></div><div class="sw"><i style="background:var(--text-muted)"></i><b>text-muted</b><br>#a1a1a1<br><small>7.57 on bg / 7.13 on surface</small></div><div class="sw"><i style="background:var(--text-faint)"></i><b>text-faint</b><br>#848484<br><small>5.23 on bg / 4.93 on surface</small></div><div class="sw"><i style="background:var(--accent)"></i><b>accent</b><br>#f0a63a<br><small>9.52 on bg / 8.97 on surface</small></div><div class="sw"><i style="background:var(--accent-ink)"></i><b>accent-ink</b><br>#0c0c0c<br><small>1.00 on bg / 1.06 on surface</small></div><div class="sw"><i style="background:var(--accent-2)"></i><b>accent-2</b><br>#8aa4c8<br><small>7.66 on bg / 7.22 on surface</small></div><div class="sw"><i style="background:var(--danger)"></i><b>danger</b><br>#e5484d<br><small>5.00 on bg / 4.71 on surface</small></div></div>
+<h2>Type scale</h2><p style="font-size:9px;line-height:13.5px;margin:4px 0">3xs 9px / 13.5px</p><p style="font-size:11px;line-height:16.5px;margin:4px 0">2xs 11px / 16.5px</p><p style="font-size:12px;line-height:18px;margin:4px 0">1xs 12px / 18px</p><p style="font-size:12px;line-height:16px;margin:4px 0">xs 12px / 16px</p><p style="font-size:14px;line-height:20px;margin:4px 0">sm 14px / 20px</p><p style="font-size:16px;line-height:24px;margin:4px 0">base 16px / 24px</p><p style="font-size:18px;line-height:28px;margin:4px 0">lg 18px / 28px</p><p style="font-size:20px;line-height:28px;margin:4px 0">xl 20px / 28px</p><p style="font-size:24px;line-height:36px;margin:4px 0">2xl 24px / 36px</p><p style="font-size:clamp(24px, 4.4vw, 40px);line-height:1.12;margin:4px 0">title clamp(24px, 4.4vw, 40px) / 1.12</p><p style="font-size:clamp(52px, 9vw, 88px);line-height:1;margin:4px 0">display 7,295</p>
+<h2>Buttons</h2><span class="btn primary">Primary</span><span class="btn">Secondary</span><span class="btn focus">Focused</span>
+<h2>Badges</h2><span class="b f steel">code</span><span class="b f amber">note</span><span class="b">session</span>
+<h2>Table row</h2><table><tr><th>Plugin</th><th>Profile</th><th>License</th></tr><tr><td>ponytail</td><td><span class="b f steel">core</span></td><td><small>MIT</small></td></tr></table>
+<h2>Result card</h2><div class="card"><div><span style="color:var(--accent-2)">src/lib/api.ts:12</span> <span class="b f steel">code</span></div><pre><span class="faint">12</span>  export const toKind = (k) =&gt; k</pre></div>
+<h2>Heatmap ramp</h2><i class="h" style="background:var(--surface-2)"></i><i class="h" style="background:color-mix(in srgb,var(--accent) 30%,var(--surface-2))"></i><i class="h" style="background:color-mix(in srgb,var(--accent) 50%,var(--surface-2))"></i><i class="h" style="background:color-mix(in srgb,var(--accent) 72%,var(--surface-2))"></i><i class="h" style="background:color-mix(in srgb,var(--accent) 100%,var(--surface-2))"></i>
+<p style="color:var(--danger)">Error text uses danger.</p>
+</body></html>

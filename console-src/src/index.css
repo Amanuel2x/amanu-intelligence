@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "tw-animate-css";
+@import "./components/afterglow/theme.css";
 
 /* Latin subsets only: the fontsource CSS would inline every script into the built file. */
 @font-face {
@@ -22,110 +22,42 @@
   font-display: swap;
 }
 
-/* Palette from assets/banner.svg. Colour means destination: cyan code/scout, violet note/builder, amber session/main. */
-:root {
-  --background: #0b1020;
-  --foreground: #e6e9f5;
-  --card: #121932;
-  --card-foreground: #e6e9f5;
-  --popover: #131a35;
-  --popover-foreground: #e6e9f5;
-  --primary: #5eead4;
-  --primary-foreground: #0b1020;
-  --secondary: #1c2547;
-  --secondary-foreground: #e6e9f5;
-  --muted: #19213f;
-  --muted-foreground: #9aa4c7;
-  --accent: #202a50;
-  --accent-foreground: #e6e9f5;
-  --destructive: #fb7185;
-  --border: #2a3566;
-  --input: #2a3566;
-  --ring: #5eead4;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-cyan: #5eead4;
-  --color-violet: #a78bfa;
-  --color-amber: #fbbf24;
-  --color-rail: #090d1b;
   --font-sans: "Schibsted", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Martian", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-pixel: "Pixelify", ui-monospace, monospace;
 }
 
 @layer base {
-  * { @apply border-border; }
-  html { color-scheme: dark; }
+  * { @apply border-line; }
+  html { color-scheme: dark; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
   body { @apply bg-background font-sans text-foreground antialiased; }
-  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  ::selection { background: var(--accent); color: var(--accent-ink); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button:not(:disabled) { cursor: pointer; }
   /* Martian is wide: narrow it so it reads as type, not as a terminal dump. */
   .font-mono, code, pre, kbd { font-family: var(--font-mono); font-stretch: 85%; }
 }
 
 @layer components {
-  h1.title { font-family: var(--font-mono); font-stretch: 80%; font-weight: 650; font-size: clamp(1.5rem, 4.2vw, 2.4rem); line-height: 1.15; letter-spacing: -0.025em; text-wrap: balance; }
-  h2.sub { font-family: var(--font-mono); font-stretch: 82%; font-weight: 600; font-size: 1.05rem; }
-
-  /* Patch board dots, fading out below the search hub. */
-  .board {
-    background-image: radial-gradient(#2a3566 1px, transparent 1.4px);
-    background-size: 22px 22px;
-    mask-image: radial-gradient(ellipse 70% 100% at 50% 0%, #000 10%, transparent 75%);
-  }
-
-  /* Border beam: two laps when the search takes focus, then it settles. */
-  .beam { border-radius: 14px; padding: 1.5px; background: var(--border); }
-  .beam:focus-within {
-    background: conic-gradient(from var(--angle), #5eead4, #5eead4 45%, #a78bfa 70%, #fbbf24 85%, #5eead4);
-    animation: beam 1.4s linear 2;
-    box-shadow: 0 0 0 4px rgb(94 234 212 / 0.12);
-  }
-
-  .wire { fill: none; stroke: #2a3566; stroke-width: 2; stroke-dasharray: 5 7; vector-effect: non-scaling-stroke; transition: stroke 0.25s; }
-  .wire[data-live="true"] { stroke: var(--wire); animation: flow 0.6s linear 5; }
-  .wire[data-busy="true"] { stroke: var(--wire); animation: flow 0.6s linear infinite; }
+  h1.title { font-family: var(--font-mono); font-stretch: 76%; font-weight: 700; font-size: clamp(1.5rem, 4.4vw, 2.5rem); line-height: 1.12; letter-spacing: -0.03em; text-wrap: balance; }
 
   .pixel-bubble {
     position: relative;
-    background: var(--foreground);
-    color: var(--background);
-    box-shadow: 0 -5px 0 var(--foreground), 0 5px 0 var(--foreground), -5px 0 0 var(--foreground), 5px 0 0 var(--foreground);
+    background: var(--text);
+    color: var(--bg);
+    box-shadow: 0 -5px 0 var(--text), 0 5px 0 var(--text), -5px 0 0 var(--text), 5px 0 0 var(--text);
   }
   /* stepped pixel tail pointing down at the avatar */
   .pixel-bubble::after {
-    content: ""; position: absolute; left: 48px; bottom: -15px; width: 20px; height: 10px; background: var(--foreground);
-    box-shadow: -10px 10px 0 var(--foreground);
+    content: ""; position: absolute; left: 48px; bottom: -15px; width: 20px; height: 10px; background: var(--text);
+    box-shadow: -10px 10px 0 var(--text);
   }
   /* beside the avatar, the tail points left at it instead */
   @media (min-width: 48rem) {
     .pixel-bubble::after { left: -25px; bottom: 12px; width: 20px; height: 30px; box-shadow: none; clip-path: polygon(50% 0, 100% 0, 100% 100%, 50% 100%, 50% 66%, 0 66%, 0 33%, 50% 33%); }
   }
 }
-
-@property --angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
-@keyframes beam { to { --angle: 360deg; } }
-@keyframes flow { to { stroke-dashoffset: -24; } }
-@keyframes twinkle { 50% { opacity: 0.15; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

@@ -1,0 +1,6 @@
+/* Adapted from Kosh UI (MIT, (c) Rishabh Shukla), item "flow-number". https://koshui.dev */
+.k-flow { display: inline-block; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.k-flow__row { display: inline-flex; align-items: flex-start; line-height: 1.12; }
+.k-flow__slot { display: inline-block; height: 1.12em; overflow: clip; }
+.k-flow__reel { display: block; transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
+.k-flow__reel::before { content: attr(data-reel); display: block; white-space: pre; text-align: center; }
