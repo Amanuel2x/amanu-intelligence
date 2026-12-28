@@ -8,10 +8,10 @@ const env = (f: number, at: number[], to: number[]) => interpolate(f, at, to, { 
 
 /** Voice lines: file and the frame its matching copy appears. */
 const VOICE: [string, number][] = [
-  ["1-introducing", 198], ["2-route", 585], ["3-recall", 778], ["4-turn", 904], ["5-pull-request", 1172], ["6-loop", 1362], ["7-yours", 1904],
+  ["1-introducing", 198], ["2-route", 585], ["3-recall", 778], ["4-turn", 904], ["5-pull-request", 1172], ["6-loop", 1362], ["7-yours", 1901],
 ];
 /** Where somebody is actually speaking (the pause inside lines 4 and 6 stays open for the picture). */
-const SPOKEN = [[198, 270], [585, 623], [778, 833], [904, 941], [962, 999], [1172, 1228], [1362, 1415], [1433, 1457], [1904, 1965]];
+const SPOKEN = [[198, 270], [585, 623], [778, 833], [904, 941], [962, 999], [1172, 1228], [1362, 1415], [1433, 1457], [1901, 1967]];
 /** Busy picture moments: only the beds step back. */
 const DENSE = [[527, 577], [744, 768]];
 

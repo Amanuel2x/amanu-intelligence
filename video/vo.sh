@@ -32,11 +32,11 @@ LINES = {
     "4-turn": ["That's development.", None, "Now, maintenance."],
     "5-pull-request": ["You wake up to a pull request."],
     "6-loop": ["Development and maintenance.", None, "One loop."],
-    "7-yours": ["Free. MIT. Yours."],
+    "7-yours": ["Free, MIT licensed, yours."],  # commas: full stops leave pauses that overrun the scene
 }
 # Seconds from the start of a line to the start of each later phrase: it lands with its on-screen copy.
 STARTS = {"4-turn": [58 / 30], "6-loop": [71 / 30]}
-FASTER = {"6-loop": 1.0}  # a tight beat
+FASTER = {"6-loop": 1.0, "7-yours": 1.05}  # tight beats
 
 k = Kokoro(f"{sys.argv[1]}/kokoro-v1.0.onnx", f"{sys.argv[1]}/voices-v1.0.bin")
 

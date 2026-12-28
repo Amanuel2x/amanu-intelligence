@@ -14,9 +14,9 @@ Everything is in D. The music runs at 77.7 bpm so that a six-bar phrase starts o
 | 904 | 0:30.1 | 3.23 s | That's development. (962) Now, maintenance. | 1020 |
 | 1172 | 0:39.1 | 1.93 s | You wake up to a pull request. | 1350 |
 | 1362 | 0:45.4 | 3.21 s | Development and maintenance. (1433) One loop. | 1530 |
-| 1904 | 1:03.5 | 2.10 s | Free. MIT. Yours. | 1980 |
+| 1901 | 1:03.4 | 2.31 s | Free. MIT licensed. Yours. | 1980 |
 
-Voice `am_michael`, American English, speed 0.9 (1.0 for the "One loop." line, which has a tight beat). "Amanu" is given to the model as the phonemes `ɑmˈɑnu`, ah-MAH-noo. "MIT" is spoken as three letters. Beds and effects drop 7.5 dB under every phrase, with 0.2 s fades.
+Voice `am_michael`, American English, speed 0.9 (1.0 for the "One loop." line and 1.05 for the last one, which have tight beats). "Amanu" is given to the model as the phonemes `ɑmˈɑnu`, ah-MAH-noo. "MIT" is spoken as three letters. The last line starts three frames before its copy, once the hit at 1896 has died away, and is written with commas so its pauses fit. The screen still reads "Free. MIT. Yours." Beds and effects drop 7.5 dB under every phrase, with 0.2 s fades.
 
 ## Beds
 
