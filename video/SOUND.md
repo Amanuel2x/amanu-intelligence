@@ -17,7 +17,7 @@ Everything is in D. The music runs at 77.7 bpm, 92.7 frames to a bar. Fourteen b
 | 1812 | 1:00.4 | 3.42 s | Development and maintenance. (1887) One loop. | 1980 |
 | 2010 | 1:07.0 | 3.61 s | Free. M. I. T. licensed. Yours. | 2160 |
 
-Voice `am_michael`, American English, speed 0.9. "Amanu" is given to the model as the phonemes `ɑmˈɑnu`, ah-MAH-noo. "M. I. T." is written with full stops so it is spoken as three letters. The screen reads "Free. MIT licensed. Yours." and each part arrives with its words. Beds and effects drop 7.5 dB under every phrase, with 0.2 s fades.
+The voice is designed once with OmniVoice ("male, low pitch, american accent") and then cloned from that take for every line, at speed 0.82, so the speaker stays the same. "Amanu" is written plainly and the model decides how to say it. "M. I. T." is written with full stops so it is spoken as three letters. The screen reads "Free. MIT licensed. Yours." and each part arrives with its words. Beds and effects drop 7.5 dB under every phrase, with 0.2 s fades.
 
 ## Beds
 
@@ -70,7 +70,7 @@ The mix fades in over 0.5 s and out over the last 1.5 s. `mix.sh` masters it to 
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/pip install "earshot @ git+https://github.com/Leonxlnx/earshot@613c86743cc912c1dbbbf7a8c54ac472184b5b05" kokoro-onnx==0.7.0
+.venv/bin/pip install "earshot @ git+https://github.com/Leonxlnx/earshot@613c86743cc912c1dbbbf7a8c54ac472184b5b05"
 bash sound.sh   # public/sfx, with peaks.json
 bash vo.sh      # public/vo, fetches 354 MB of model files into .venv on the first run
 npm run mix     # audio only, onto the existing picture
@@ -83,8 +83,7 @@ A take can change with a new version of either tool, so the rendered sounds are 
 | What | Version | Source | License |
 |---|---|---|---|
 | earshot, base install | 1.0.0, commit `613c867` | github.com/Leonxlnx/earshot | MIT. What it renders belongs to whoever rendered it |
-| kokoro-onnx | 0.7.0 | github.com/thewh1teagle/kokoro-onnx | MIT |
-| `kokoro-v1.0.onnx`, `voices-v1.0.bin` | release `model-files-v1.1` | github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/ | Apache-2.0, as is the original at huggingface.co/hexgrad/Kokoro-82M |
-| espeak-ng and phonemizer, pulled in by kokoro-onnx | 0.2.4 loader, 3.6.0 | PyPI | GPL-3.0. Used as build tools only, nothing of theirs is in this repo |
+| OmniVoice model | k2-fsa/OmniVoice | huggingface.co/k2-fsa/OmniVoice | See its model card |
+| VoiceStudio desktop app, which installs the runtime `vo.sh` calls | 0.6.1 | github.com/debpalash/VoiceStudio | AGPL-3.0. Used as a local tool only, nothing of it is in this repo |
 
 `vo.sh` checks the SHA-256 of both model files. They stay in `.venv`, out of git.
