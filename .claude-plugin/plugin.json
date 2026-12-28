@@ -1,0 +1,8 @@
+{
+  "name": "amanu-intelligence",
+  "version": "0.1.0",
+  "description": "Lean routing layer for Claude Code. One turn to sharpen the prompt, pick at most 3 skills, send work to the cheapest capable model, and keep context small.",
+  "author": { "name": "Amanuel" },
+  "license": "MIT",
+  "keywords": ["routing", "cost", "context", "skills", "workflow"]
+}

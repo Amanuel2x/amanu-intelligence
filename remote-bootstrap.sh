@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# remote-bootstrap.sh — stand up Dyflo from a BARE remote box (container, cloud VM, CI).
+# remote-bootstrap.sh — stand up Amanu Intelligence from a BARE remote box (container, cloud VM, CI).
 #
-# Goes from "nothing installed" to "Dyflo ready" without any interactive step:
-# installs uv + graphify, installs Dyflo for the chosen runtime, validates auth,
-# and (devbox mode) leaves you a working `dyflo` command.
+# Goes from "nothing installed" to "Amanu Intelligence ready" without any interactive step:
+# installs uv + graphify, installs Amanu Intelligence for the chosen runtime, validates auth,
+# and (devbox mode) leaves you a working `amanu` command.
 #
-#   curl -fsSL https://raw.githubusercontent.com/Amanuel2x/dyflo/master/remote-bootstrap.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/Amanuel2x/amanu-intelligence/master/remote-bootstrap.sh | bash
 #   ./remote-bootstrap.sh --mode devbox --runtime cursor
 #   ./remote-bootstrap.sh --mode ci --runtime claude --repo owner/name
 #
@@ -21,11 +21,11 @@
 set -euo pipefail
 
 MODE=devbox
-RUNTIME="${DYFLO_RUNTIME:-}"
-REPO="${DYFLO_REPO:-}"
-DYFLO_REF="${DYFLO_REF:-master}"
+RUNTIME="${AMANU_RUNTIME:-}"
+REPO="${AMANU_REPO:-}"
+AMANU_REF="${AMANU_REF:-master}"
 SRC_DIR=""          # if run from a checkout, reuse it; else clone
-DO_BOOTSTRAP_REPO=1 # devbox: also `dyflo --bootstrap` the target repo if we're in one
+DO_BOOTSTRAP_REPO=1 # devbox: also `amanu --bootstrap` the target repo if we're in one
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
     --runtime=*) RUNTIME="${1#*=}";;
     --repo) REPO="${2:?}"; shift;;
     --repo=*) REPO="${1#*=}";;
-    --ref) DYFLO_REF="${2:?}"; shift;;
+    --ref) AMANU_REF="${2:?}"; shift;;
     --src) SRC_DIR="${2:?}"; shift;;
     --no-repo-bootstrap) DO_BOOTSTRAP_REPO=0;;
     -h|--help) sed -n '2,26p' "$0"; exit 0;;
@@ -44,9 +44,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-log() { printf '\033[1m[dyflo-bootstrap]\033[0m %s\n' "$*"; }
-warn() { printf '\033[33m[dyflo-bootstrap] WARN:\033[0m %s\n' "$*" >&2; }
-die() { printf '\033[31m[dyflo-bootstrap] ERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+log() { printf '\033[1m[amanu-bootstrap]\033[0m %s\n' "$*"; }
+warn() { printf '\033[33m[amanu-bootstrap] WARN:\033[0m %s\n' "$*" >&2; }
+die() { printf '\033[31m[amanu-bootstrap] ERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
 # --- 0. sanity: the tools we cannot install for the user ---------------------
 command -v git    >/dev/null || die "git is required (install it first)."
@@ -74,22 +74,22 @@ if ! command -v graphify >/dev/null; then
 fi
 log "graphify: $(graphify --version 2>/dev/null || echo '?')"
 
-# --- 3. get the Dyflo source -------------------------------------------------
+# --- 3. get the Amanu Intelligence source -------------------------------------------------
 if [ -z "$SRC_DIR" ]; then
-  if [ -f "$(dirname "$0")/install.sh" ] && [ -d "$(dirname "$0")/dyflo" ]; then
+  if [ -f "$(dirname "$0")/install.sh" ] && [ -d "$(dirname "$0")/amanu" ]; then
     SRC_DIR="$(cd "$(dirname "$0")" && pwd)"        # run from a checkout
   else
-    SRC_DIR="${DYFLO_HOME_DIR:-$HOME/.dyflo-src}"
+    SRC_DIR="${AMANU_HOME_DIR:-$HOME/.amanu-src}"
     if [ -d "$SRC_DIR/.git" ]; then
-      log "updating Dyflo source in $SRC_DIR…"; git -C "$SRC_DIR" fetch -q && git -C "$SRC_DIR" checkout -q "$DYFLO_REF" && git -C "$SRC_DIR" pull -q --ff-only || true
+      log "updating Amanu Intelligence source in $SRC_DIR…"; git -C "$SRC_DIR" fetch -q && git -C "$SRC_DIR" checkout -q "$AMANU_REF" && git -C "$SRC_DIR" pull -q --ff-only || true
     else
-      log "cloning Dyflo → $SRC_DIR…"
-      git clone -q --branch "$DYFLO_REF" https://github.com/Amanuel2x/dyflo.git "$SRC_DIR" \
+      log "cloning Amanu Intelligence → $SRC_DIR…"
+      git clone -q --branch "$AMANU_REF" https://github.com/Amanuel2x/amanu-intelligence.git "$SRC_DIR" \
         || die "clone failed (set --src to a local checkout, or check --ref)."
     fi
   fi
 fi
-log "Dyflo source: $SRC_DIR"
+log "Amanu Intelligence source: $SRC_DIR"
 
 # --- 4. resolve runtime (default = whatever CLI exists, else claude) ----------
 if [ -z "$RUNTIME" ]; then
@@ -99,10 +99,10 @@ if [ -z "$RUNTIME" ]; then
 fi
 log "runtime: $RUNTIME"
 
-# --- 5. install Dyflo --------------------------------------------------------
+# --- 5. install Amanu Intelligence --------------------------------------------------------
 INSTALL_ARGS=(--runtime "$RUNTIME")
 [ "$MODE" = "ci" ] && INSTALL_ARGS+=(--no-link)     # CI: no PATH symlink, engine only
-DYFLO_RUNTIME="$RUNTIME" bash "$SRC_DIR/install.sh" "${INSTALL_ARGS[@]}"
+AMANU_RUNTIME="$RUNTIME" bash "$SRC_DIR/install.sh" "${INSTALL_ARGS[@]}"
 
 # --- 6. validate auth (warn, don't block — user may wire it after) -----------
 log "checking auth env (nothing is stored or printed)…"
@@ -114,19 +114,19 @@ esac
 
 # --- 7. engine self-check (proves the install works) -------------------------
 log "running engine self-checks…"
-DYFLO_RUNTIME="$RUNTIME" bash "$SRC_DIR/dyflo.sh" --check || die "engine self-check failed — install is broken."
+AMANU_RUNTIME="$RUNTIME" bash "$SRC_DIR/amanu.sh" --check || die "engine self-check failed — install is broken."
 
 # --- 8. devbox: bootstrap the target repo if we're standing in one -----------
 if [ "$MODE" = "devbox" ] && [ "$DO_BOOTSTRAP_REPO" = 1 ] && git rev-parse --show-toplevel >/dev/null 2>&1; then
   log "bootstrapping the current repo (graph, hooks, ponytail, config)…"
-  DYFLO_RUNTIME="$RUNTIME" bash "$SRC_DIR/dyflo.sh" --bootstrap || warn "repo bootstrap incomplete (see above)."
+  AMANU_RUNTIME="$RUNTIME" bash "$SRC_DIR/amanu.sh" --bootstrap || warn "repo bootstrap incomplete (see above)."
 fi
 
 # --- 9. done -----------------------------------------------------------------
-log "done — Dyflo ready ($RUNTIME, mode=$MODE)."
+log "done — Amanu Intelligence ready ($RUNTIME, mode=$MODE)."
 if [ "$MODE" = "ci" ]; then
-  echo "CI: run a one-shot job with:  DYFLO_RUNTIME=$RUNTIME bash $SRC_DIR/dyflo.sh --assign ${REPO:+<id>}"
+  echo "CI: run a one-shot job with:  AMANU_RUNTIME=$RUNTIME bash $SRC_DIR/amanu.sh --assign ${REPO:+<id>}"
 else
-  command -v dyflo >/dev/null && echo "Run:  dyflo --assign   |   dyflo --self   |   dyflo --docs" \
-    || echo "Run:  bash $SRC_DIR/dyflo.sh --assign   (add ~/.local/bin to PATH for the 'dyflo' shortcut)"
+  command -v amanu >/dev/null && echo "Run:  amanu --assign   |   amanu --self   |   amanu --docs" \
+    || echo "Run:  bash $SRC_DIR/amanu.sh --assign   (add ~/.local/bin to PATH for the 'amanu' shortcut)"
 fi

@@ -1,19 +1,19 @@
-# The external tools Dyflo composes
+# The external tools Amanu Intelligence composes
 
-Dyflo itself is small — a **router** and a **research stage**. Almost all the
+Amanu Intelligence itself is small — a **router** and a **research stage**. Almost all the
 horsepower comes from five external pieces we installed and wired together. This
 page explains what each one does, with a concrete before/after example.
 
-Think of it like a kitchen: Dyflo is the *head chef* deciding what happens and in
+Think of it like a kitchen: Amanu Intelligence is the *head chef* deciding what happens and in
 what order. These tools are the specialist staff — one keeps the pantry mapped, one
 enforces "don't over-cook it," one runs the line unattended, one is the recipe book
 of proven techniques, one is the careful sous-chef for the big dishes.
 
-| Tool | One-line job | Where it plugs into Dyflo |
+| Tool | One-line job | Where it plugs into Amanu Intelligence |
 |---|---|---|
 | **Graphify** | Persistent map of the codebase + "what breaks if I change X" | The research stage's blast radius; the doc agent's diagrams |
 | **Ponytail** | Forces the *smallest* solution that works | Rides inside every code-writing agent, both lanes |
-| **dyflo-watcher** (ships with Dyflo) | Runs coding agents unattended, one ticket → one PR; generalist + Tessy + Quin | The autonomous lane |
+| **amanu-watcher** (ships with Amanu Intelligence) | Runs coding agents unattended, one ticket → one PR; generalist + Tessy + Quin | The autonomous lane |
 | **TRIP** | Human-gated plan → implement → release | The HITL lane |
 | **Codex** | Second-opinion reviewer inside TRIP | TRIP's review loops |
 
@@ -24,10 +24,10 @@ of proven techniques, one is the careful sous-chef for the big dishes.
 **What it does.** Graphify uses tree-sitter to parse your code (≈40 languages, no
 API key needed) into a **knowledge graph**: every function/class/file is a node,
 every call/import/inheritance is an edge. Once built, you can ask it structural
-questions instantly instead of grepping. Its killer feature for Dyflo is
+questions instantly instead of grepping. Its killer feature for Amanu Intelligence is
 **blast radius** — "if I change this function, what else is affected?"
 
-**How Dyflo uses it.** The research stage runs `graphify affected` on whatever a
+**How Amanu Intelligence uses it.** The research stage runs `graphify affected` on whatever a
 ticket touches to measure how far a change ripples — that's the signal that decides
 "small local change → autonomous lane" vs. "wide cross-module change → needs a
 plan." The doc agent turns the same graph into Mermaid diagrams.
@@ -75,9 +75,9 @@ standard library do it? (4) a native feature? (5) an installed dependency? (6) c
 it be one line? Only then write the minimum. The result is smaller diffs and fewer
 speculative abstractions.
 
-**How Dyflo uses it.** Both lanes write code, and unattended agents especially tend
+**How Amanu Intelligence uses it.** Both lanes write code, and unattended agents especially tend
 to over-engineer. Ponytail is active in the interactive (HITL) session via its
-plugin hooks, and Dyflo **vendors ponytail's ruleset into the target repo's
+plugin hooks, and Amanu Intelligence **vendors ponytail's ruleset into the target repo's
 `AGENTS.md`** so the headless autonomous agents obey it too (their `claude -p`
 processes don't get the hook, but they do read `AGENTS.md`).
 
@@ -134,9 +134,9 @@ hand-rolled eviction bug waiting to happen.
 
 ---
 
-## 3. dyflo-watcher — the unattended watcher (the "autonomous lane")
+## 3. amanu-watcher — the unattended watcher (the "autonomous lane")
 
-*(This one ships **inside** Dyflo — it's not a third-party tool, but it's the engine
+*(This one ships **inside** Amanu Intelligence — it's not a third-party tool, but it's the engine
 behind the autonomous lane, so it belongs here.)*
 
 **What it does.** A small Python engine that polls your ticket source (GitHub
@@ -146,12 +146,12 @@ no open PR of its own, it launches a **fresh headless Claude Code session**
 opens a PR, and exits. The watcher relaunches it for the next. It also self-heals:
 if its own PR's CI fails (or the PR goes CONFLICTING), it fixes that first.
 
-**How Dyflo uses it.** This *is* the autonomous lane. Tickets labeled `auto` (or
+**How Amanu Intelligence uses it.** This *is* the autonomous lane. Tickets labeled `auto` (or
 downgraded there by the research stage) get worked entirely without a human — the
 human only reviews and merges the resulting PR.
 
 **The roster.** An "agent" is just a label + a mission brief + its own login. Two
-kinds ship with Dyflo:
+kinds ship with Amanu Intelligence:
 
 - **Generalist coders** — scope-agnostic; a label (`backend`, `frontend`, …) scopes
   the work, the brief is the generic "take a ticket → fix code → PR."
@@ -189,7 +189,7 @@ After (the watcher, unattended — here a coder and Quin, each on their own labe
 The discipline ("one ticket, never merge, evidence in the PR body / verdict") lives
 in each mission brief; the engine just drives the loop.
 
-> Ships with Dyflo as the `/dyflo-watcher` skill (installed by `install.sh`). Set up
+> Ships with Amanu Intelligence as the `/amanu-watcher` skill (installed by `install.sh`). Set up
 > per-repo via that skill; each agent runs as `python3 <name>-watcher.py`.
 
 ---
@@ -203,7 +203,7 @@ in each mission brief; the engine just drives the loop.
 file as the agent's long-term memory of your architecture so it doesn't re-learn the
 codebase every session.
 
-**How Dyflo uses it.** This *is* the HITL lane. When the research stage produces a
+**How Amanu Intelligence uses it.** This *is* the HITL lane. When the research stage produces a
 draft ADR and you approve it, that ADR seeds `/TRIP-1-plan`. The human gates hold at
 the plan and again at the diff — nothing ships without your sign-off.
 
@@ -244,7 +244,7 @@ the diff to Codex for a separate pass — `codex-plan-review`, `codex-code-revie
 `codex-implement`, `codex-ask`. Reviews iterate (`start → REQUEST_CHANGES → fix →
 APPROVED`) until they converge.
 
-**How Dyflo uses it.** Indirectly — it's what makes TRIP's review loops a real
+**How Amanu Intelligence uses it.** Indirectly — it's what makes TRIP's review loops a real
 second set of eyes rather than the same model re-reading its own work. If Codex
 isn't installed, TRIP falls back to self-review; with it, the HITL lane gets
 maker≠checker separation for free.
@@ -293,4 +293,4 @@ ticket → router ──auto──► WATCHER ──► headless claude -p  [pon
 - **Graphify** is the shared memory both lanes read (and the doc agent draws from).
 - **Ponytail** rides inside whichever agent is writing code, in either lane.
 - **The watcher** owns the unattended lane; **TRIP** (with **Codex**) owns the
-  gated lane; **Dyflo's router** decides which lane a ticket takes.
+  gated lane; **Amanu Intelligence's router** decides which lane a ticket takes.
