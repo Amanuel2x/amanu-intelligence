@@ -156,7 +156,7 @@ def _cmd_list(adr_dir: Path) -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Dyflo ADR gate")
+    ap = argparse.ArgumentParser(description="Amanu Intelligence ADR gate")
     ap.add_argument("action", nargs="?", default="list",
                     choices=["list", "set", "next", "selfcheck"])
     ap.add_argument("n", nargs="?", type=int)

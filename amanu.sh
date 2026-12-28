@@ -1,34 +1,34 @@
 #!/usr/bin/env bash
-# dyflo.sh — single entry point for the hybrid autonomous + HITL dev loop.
+# amanu.sh — single entry point for the hybrid autonomous + HITL dev loop.
 #
-#   dyflo.sh                 persistent interactive menu; first run in a repo opens the setup wizard
-#   dyflo.sh --setup         re-run the welcome wizard (agent CLI, model, ticket source)
-#   dyflo.sh --self          do the work yourself (equipped interactive session)
-#   dyflo.sh --assign        route all open tickets into their lanes (+ pick one to act on)
-#   dyflo.sh --assign <id>   run the research stage on one HITL ticket
-#   dyflo.sh --docs [focus]  document the repo (doc-cartographer → docs/ARCHITECTURE.md + Mermaid)
-#   dyflo.sh --status        what each *-watcher.py is doing + recent events + open PRs
-#   dyflo.sh --adr [n [approve|reject]]  list ADRs / gate one at the human checkpoint
-#   dyflo.sh --bootstrap     one-time setup for the TARGET repo (graph, hooks, labels, ponytail)
-#   dyflo.sh --check         run the engine self-checks
+#   amanu.sh                 persistent interactive menu; first run in a repo opens the setup wizard
+#   amanu.sh --setup         re-run the welcome wizard (agent CLI, model, ticket source)
+#   amanu.sh --self          do the work yourself (equipped interactive session)
+#   amanu.sh --assign        route all open tickets into their lanes (+ pick one to act on)
+#   amanu.sh --assign <id>   run the research stage on one HITL ticket
+#   amanu.sh --docs [focus]  document the repo (doc-cartographer → docs/ARCHITECTURE.md + Mermaid)
+#   amanu.sh --status        what each *-watcher.py is doing + recent events + open PRs
+#   amanu.sh --adr [n [approve|reject]]  list ADRs / gate one at the human checkpoint
+#   amanu.sh --bootstrap     one-time setup for the TARGET repo (graph, hooks, labels, ponytail)
+#   amanu.sh --check         run the engine self-checks
 #
 # Two directories, kept separate so this wraps ANY project:
-#   DYFLO_HOME — where this repo's engine lives (resolved from the script path,
-#                  or $DYFLO_HOME if you symlinked dyflo.sh onto your PATH).
+#   AMANU_HOME — where this repo's engine lives (resolved from the script path,
+#                  or $AMANU_HOME if you symlinked amanu.sh onto your PATH).
 #   REPO_ROOT    — the TARGET project you're operating on (the current git repo / cwd).
 #
 # ponytail: this is dispatch, not a daemon. The autonomous *loop* is the watcher
 # (python3 <name>-watcher.py); scheduling (cron/launchd) is deliberately out of scope.
 set -euo pipefail
 
-# Resolve DYFLO_HOME even through a symlink on PATH.
+# Resolve AMANU_HOME even through a symlink on PATH.
 _src="${BASH_SOURCE[0]}"
 while [ -h "$_src" ]; do _dir="$(cd -P "$(dirname "$_src")" && pwd)"; _src="$(readlink "$_src")"; [[ $_src != /* ]] && _src="$_dir/$_src"; done
-DYFLO_HOME="${DYFLO_HOME:-$(cd -P "$(dirname "$_src")" && pwd)}"
-ENGINE="$DYFLO_HOME/dyflo"
+AMANU_HOME="${AMANU_HOME:-$(cd -P "$(dirname "$_src")" && pwd)}"
+ENGINE="$AMANU_HOME/amanu"
 
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-CONFIG="$REPO_ROOT/dyflo.config.json"
+CONFIG="$REPO_ROOT/amanu.config.json"
 
 # runtime abstraction (claude|cursor) — provides rt_interactive / rt_headless
 . "$ENGINE/runtime.sh"
@@ -36,10 +36,10 @@ CONFIG="$REPO_ROOT/dyflo.config.json"
 cfg() { [ -f "$CONFIG" ] && python3 -c "import json;print(json.load(open('$CONFIG')).get('$1',''))" 2>/dev/null || echo ""; }
 ADAPTER="$(cfg adapter)"; ADAPTER="${ADAPTER:-github}"
 # runtime from config overrides auto-detection unless env already set it
-[ -z "${DYFLO_RUNTIME_ENV_SET:-}" ] && { _cfg_rt="$(cfg runtime)"; [ -n "$_cfg_rt" ] && DYFLO_RUNTIME="$_cfg_rt"; }
+[ -z "${AMANU_RUNTIME_ENV_SET:-}" ] && { _cfg_rt="$(cfg runtime)"; [ -n "$_cfg_rt" ] && AMANU_RUNTIME="$_cfg_rt"; }
 
 bootstrap() {
-  echo "== Dyflo bootstrap — target repo: $REPO_ROOT =="
+  echo "== Amanu Intelligence bootstrap — target repo: $REPO_ROOT =="
   command -v graphify >/dev/null || { echo "!! graphify not found. Install: uv tool install 'graphifyy[mcp]'"; exit 1; }
 
   echo "-- building knowledge graph (AST-only, no API key)…"
@@ -49,14 +49,14 @@ bootstrap() {
   ( cd "$REPO_ROOT" && graphify hook install ) || echo "   (hook install skipped — not a git repo?)"
 
   echo "-- vendoring ponytail AGENTS.md for the autonomous lane…"
-  bash "$ENGINE/vendor-ponytail.sh" "$REPO_ROOT" || echo "   (ponytail plugin not found; see skill/references/vendor-ponytail.md)"
+  bash "$ENGINE/vendor-ponytail.sh" "$REPO_ROOT" || echo "   (ponytail plugin not found; see skills/amanu/references/vendor-ponytail.md)"
 
   if [ ! -f "$CONFIG" ]; then
     cat > "$CONFIG" <<JSON
 {
   "adapter": "github",
   "labels": { "auto": "auto", "hitl": "hitl" },
-  "runtime": "$DYFLO_RUNTIME"
+  "runtime": "$AMANU_RUNTIME"
 }
 JSON
     echo "-- wrote $CONFIG (edit adapter/labels as needed)"
@@ -64,19 +64,19 @@ JSON
 
   echo "-- ensuring lane labels exist on the source…"
   if command -v gh >/dev/null 2>&1 && [ "$ADAPTER" = "github" ]; then
-    gh label create auto --description 'Dyflo: autonomous lane' 2>/dev/null && echo "   created label: auto" || echo "   label auto exists (or no gh repo)"
-    gh label create hitl --description 'Dyflo: human-in-the-loop lane' 2>/dev/null && echo "   created label: hitl" || echo "   label hitl exists (or no gh repo)"
+    gh label create auto --description 'Amanu Intelligence: autonomous lane' 2>/dev/null && echo "   created label: auto" || echo "   label auto exists (or no gh repo)"
+    gh label create hitl --description 'Amanu Intelligence: human-in-the-loop lane' 2>/dev/null && echo "   created label: hitl" || echo "   label hitl exists (or no gh repo)"
   else
     echo "   (non-github adapter — create the auto/hitl labels on your ticket source manually)"
   fi
-  echo "== bootstrap done. Next: dyflo.sh --assign  or  dyflo.sh --self =="
+  echo "== bootstrap done. Next: amanu.sh --assign  or  amanu.sh --self =="
 }
 
 # --- first-run setup wizard --------------------------------------------------
-# Dyflo can't guess three things: which agent CLI you use, which model, and where
-# your tickets live. Ask once, write the answers to dyflo.config.json, never ask
+# Amanu Intelligence can't guess three things: which agent CLI you use, which model, and where
+# your tickets live. Ask once, write the answers to amanu.config.json, never ask
 # again. Fires automatically when there's no config AND we have a TTY (so CI is
-# untouched), or on demand via `dyflo --setup`.
+# untouched), or on demand via `amanu --setup`.
 
 # Agent CLIs we know how to look for. Presence on PATH ≠ works (a broken npm shim
 # still resolves), so we probe rather than trust `command -v` alone.
@@ -89,34 +89,34 @@ _cli_works() {
   "$bin" --version >/dev/null 2>&1 || "$bin" --help >/dev/null 2>&1
 }
 
-# map a binary name → Dyflo runtime name (built-ins), else empty
+# map a binary name → Amanu Intelligence runtime name (built-ins), else empty
 _runtime_for_bin() {
   case "$1" in claude) echo claude ;; cursor-agent) echo cursor ;; *) echo "" ;; esac
 }
 
 do_setup() {
   if [ ! -t 0 ]; then
-    echo "dyflo --setup needs an interactive terminal."; return 1
+    echo "amanu --setup needs an interactive terminal."; return 1
   fi
-  # Preflight: the wizard writes dyflo.config.json in the repo root. If we can't
+  # Preflight: the wizard writes amanu.config.json in the repo root. If we can't
   # write there (e.g. /opt/... owned by root), say so NOW — not after 3 questions.
-  if ! ( : > "$REPO_ROOT/.dyflo-writetest" ) 2>/dev/null; then
+  if ! ( : > "$REPO_ROOT/.amanu-writetest" ) 2>/dev/null; then
     echo
     echo "  ✗ Can't write to $REPO_ROOT"
-    echo "    Dyflo saves its config here, but this directory isn't writable by $(id -un)."
-    echo "    Fix it one of these ways, then re-run dyflo:"
+    echo "    Amanu Intelligence saves its config here, but this directory isn't writable by $(id -un)."
+    echo "    Fix it one of these ways, then re-run amanu:"
     echo "      • take ownership:   sudo chown -R $(id -un) \"$REPO_ROOT\""
-    echo "      • or run dyflo from a directory you own (e.g. a repo under \$HOME)"
+    echo "      • or run amanu from a directory you own (e.g. a repo under \$HOME)"
     return 1
   fi
-  rm -f "$REPO_ROOT/.dyflo-writetest" 2>/dev/null
+  rm -f "$REPO_ROOT/.amanu-writetest" 2>/dev/null
   echo
   echo "  ╭──────────────────────────────────────────────╮"
-  echo "  │  Welcome to Dyflo                            │"
+  echo "  │  Welcome to Amanu Intelligence                            │"
   echo "  │  Three quick questions, then you're set.     │"
   echo "  ╰──────────────────────────────────────────────╯"
   echo
-  echo "  Dyflo routes tickets into two lanes: small work runs autonomously"
+  echo "  Amanu Intelligence routes tickets into two lanes: small work runs autonomously"
   echo "  (agent → PR → exit), big work gets researched and waits for your"
   echo "  approval. It never runs unlabeled work unattended."
   echo
@@ -144,23 +144,23 @@ do_setup() {
   read -rp "       > " pick
   if [ "$pick" = "$other_idx" ]; then
     read -rp "       CLI command (e.g. codex, grok): " custom_bin
-    [ -z "$custom_bin" ] && { echo "       (nothing entered — keeping $DYFLO_RUNTIME)"; custom_bin=""; }
+    [ -z "$custom_bin" ] && { echo "       (nothing entered — keeping $AMANU_RUNTIME)"; custom_bin=""; }
   elif [ -n "$pick" ] && [ "$pick" -ge 1 ] 2>/dev/null && [ "$pick" -lt "$other_idx" ]; then
     custom_bin="${opts[$((pick-1))]}"
   else
-    echo "       (skipped — keeping $DYFLO_RUNTIME)"
+    echo "       (skipped — keeping $AMANU_RUNTIME)"
   fi
 
   if [ -n "$custom_bin" ]; then
     rt="$(_runtime_for_bin "$custom_bin")"
     if [ -n "$rt" ]; then
       python3 "$ENGINE/config.py" set runtime "$rt" --dir "$REPO_ROOT" >/dev/null
-      DYFLO_RUNTIME="$rt"
+      AMANU_RUNTIME="$rt"
       echo "       → runtime: $rt"
     else
-      # Unknown CLI: Dyflo doesn't know its flags, so ask for them once.
+      # Unknown CLI: Amanu Intelligence doesn't know its flags, so ask for them once.
       echo
-      echo "       Dyflo doesn't know $custom_bin's flags — tell it once."
+      echo "       Amanu Intelligence doesn't know $custom_bin's flags — tell it once."
       echo "       (headless = flags for a one-shot non-interactive run)"
       local hl ml am
       read -rp "       headless flags [-p]: " hl; hl="${hl:--p}"
@@ -171,25 +171,25 @@ do_setup() {
       python3 "$ENGINE/config.py" add-runtime "$custom_bin" --bin="$custom_bin" \
         --headless="$hl" --model-flag="$ml" --ask-model="$am" --dir="$REPO_ROOT" >/dev/null
       python3 "$ENGINE/config.py" set runtime "$custom_bin" --dir "$REPO_ROOT" >/dev/null
-      DYFLO_RUNTIME="$custom_bin"
-      echo "       → runtime: $custom_bin (declared; edit dyflo.config.json to tune)"
+      AMANU_RUNTIME="$custom_bin"
+      echo "       → runtime: $custom_bin (declared; edit amanu.config.json to tune)"
     fi
   fi
 
   # ---- 2/3 model ------------------------------------------------------------
   echo
   echo "  2/3  Which model?"
-  echo "       1) use $DYFLO_RUNTIME's own default  (recommended)"
-  echo "       2) name one (e.g. gpt-5, claude-sonnet-4-6, grok-4)"
+  echo "       1) use $AMANU_RUNTIME's own default  (recommended)"
+  echo "       2) name one (e.g. gpt-5, claude-sonnet-5-6, grok-4)"
   read -rp "       > " mpick
   case "$mpick" in
     2) local mv; read -rp "       model id: " mv
        if [ -n "$mv" ]; then
          python3 "$ENGINE/config.py" set model "$mv" --dir "$REPO_ROOT" >/dev/null
-         DYFLO_MODEL="$mv"; echo "       → model: $mv"
+         AMANU_MODEL="$mv"; echo "       → model: $mv"
        fi ;;
     *) python3 "$ENGINE/config.py" set model "" --dir "$REPO_ROOT" >/dev/null
-       echo "       → model: $DYFLO_RUNTIME's default" ;;
+       echo "       → model: $AMANU_RUNTIME's default" ;;
   esac
 
   # ---- 3/3 tickets ----------------------------------------------------------
@@ -204,7 +204,7 @@ do_setup() {
        echo "         $ENGINE/adapters/jira.py"
        echo "         exposing list_open_tickets(label) + set_label(id,label)"
        echo "         returning {id,title,body,labels,url}. Use github.py as the template."
-       echo "         Then: dyflo ask \"set my adapter to jira\"" ;;
+       echo "         Then: amanu ask \"set my adapter to jira\"" ;;
     3) echo "       → no ticket source. assign/research stay idle; self/docs work." ;;
     *) python3 "$ENGINE/config.py" set adapter github --dir "$REPO_ROOT" >/dev/null
        echo "       → tickets: GitHub Issues" ;;
@@ -229,10 +229,10 @@ do_setup() {
   echo
   if [ ! -d "$REPO_ROOT/graphify-out" ]; then
     read -rp "  Bootstrap this repo now (graph, hooks, labels)? [Y/n] " bs
-    case "$bs" in n|N) echo "  (skipped — run dyflo --bootstrap when ready)" ;; *) echo; bootstrap ;; esac
+    case "$bs" in n|N) echo "  (skipped — run amanu --bootstrap when ready)" ;; *) echo; bootstrap ;; esac
   fi
   echo
-  echo "  Setup saved to $REPO_ROOT/dyflo.config.json — you won't be asked again."
+  echo "  Setup saved to $REPO_ROOT/amanu.config.json — you won't be asked again."
   echo "  Tip: at the menu prompt you can just type a question, e.g."
   echo "       \"how do I switch to cursor?\" or \"what does assign do?\""
   echo
@@ -240,22 +240,22 @@ do_setup() {
 
 do_self() {
   echo "== equipped interactive session (Graphify + ponytail + TRIP loaded) =="
-  [ -f "$REPO_ROOT/graphify-out/graph.json" ] || echo "  (tip: run dyflo.sh --bootstrap first so the graph exists)"
-  echo "   runtime: $DYFLO_RUNTIME"
+  [ -f "$REPO_ROOT/graphify-out/graph.json" ] || echo "  (tip: run amanu.sh --bootstrap first so the graph exists)"
+  echo "   runtime: $AMANU_RUNTIME"
   # --self flag hands the shell over (session BECOMES the process); menu uses rt_interactive.
-  if [ "${DYFLO_SELF_EXEC:-1}" = "1" ]; then rt_exec_interactive; else rt_interactive; fi
+  if [ "${AMANU_SELF_EXEC:-1}" = "1" ]; then rt_exec_interactive; else rt_interactive; fi
 }
 
 # research one HITL ticket → draft ADR / downgrade (child process, so we return)
 research_ticket() {
   local id="$1"
   echo "== research stage on ticket #$id (HITL) =="
-  echo "The dyflo skill will, for ticket #$id:"
+  echo "The amanu skill will, for ticket #$id:"
   echo "  1. graphify affected/path on the symbols it touches (blast radius)"
   echo "  2. python3 $ENGINE/patterns/lookup.py \"<ticket text>\"  (pattern match)"
   echo "  3. ponytail gate → NO_PATTERN (relabel auto) OR draft ADR → docs/adr/"
-  echo "Then: approve the ADR (dyflo --adr) and run the plan step."
-  rt_headless "Run the Dyflo research stage on ticket #$id in $REPO_ROOT (see the dyflo rule/skill): compute blast radius via graphify, match a pattern, and produce a draft ADR in docs/adr/ or downgrade the ticket to the auto lane." "research-$id"
+  echo "Then: approve the ADR (amanu --adr) and run the plan step."
+  rt_headless "Run the Amanu Intelligence research stage on ticket #$id in $REPO_ROOT (see the amanu rule/skill): compute blast radius via graphify, match a pattern, and produce a draft ADR in docs/adr/ or downgrade the ticket to the auto lane." "research-$id"
 }
 
 do_assign() {
@@ -272,13 +272,13 @@ do_assign() {
   # Route ONCE, capture the JSON, print it, and drive the picker from the SAME data
   # (no second fetch). router.py owns the lane decision + no-escalation invariant.
   local lanes_json
-  lanes_json="$(cd "$REPO_ROOT" && DYFLO_ADAPTER="$ADAPTER" python3 "$ENGINE/router.py" --adapter "$ADAPTER" --json 2>/dev/null)" || {
-    echo "!! routing failed (adapter/auth?). Try: DYFLO_REPO=owner/name, and check gh auth."; return 1; }
+  lanes_json="$(cd "$REPO_ROOT" && AMANU_ADAPTER="$ADAPTER" python3 "$ENGINE/router.py" --adapter "$ADAPTER" --json 2>/dev/null)" || {
+    echo "!! routing failed (adapter/auth?). Try: AMANU_REPO=owner/name, and check gh auth."; return 1; }
   _print_lanes "$lanes_json"
   echo
   echo "Next:"
   echo "  • AUTO tickets  → start the watcher:  python3 <name>-watcher.py"
-  echo "  • HITL tickets  → research one below, or: dyflo --assign <id>"
+  echo "  • HITL tickets  → research one below, or: amanu --assign <id>"
   echo "  • before merging an auto-lane PR → /code-review <pr#>  (+ /security-review if it touches auth/secrets/validation)"
   # Interactive picker (only with a TTY): pick a numbered ticket → research (hitl) / preview (auto).
   if [ -t 0 ]; then _ticket_picker "$lanes_json"; fi
@@ -333,7 +333,7 @@ do_adr() {
   if [ -z "$n" ]; then
     python3 "$ENGINE/adr.py" list --dir "$REPO_ROOT/docs/adr"
     echo
-    echo "Approve/reject:  dyflo --adr <n> approve|reject"
+    echo "Approve/reject:  amanu --adr <n> approve|reject"
     return
   fi
   case "$action" in
@@ -343,21 +343,21 @@ do_adr() {
       nextcmd="$(python3 "$ENGINE/adr.py" next "$n" --dir "$REPO_ROOT/docs/adr" 2>/dev/null)"
       echo "Next step: $nextcmd"
       if [ -t 0 ]; then
-        read -rp "Run it now via $DYFLO_RUNTIME? [y/N] " yn
+        read -rp "Run it now via $AMANU_RUNTIME? [y/N] " yn
         case "$yn" in y|Y) rt_headless "$nextcmd" "adr-$n-plan" ;; esac
       fi ;;
     reject)  python3 "$ENGINE/adr.py" set "$n" Rejected --dir "$REPO_ROOT/docs/adr" ;;
     "")      python3 "$ENGINE/adr.py" list --dir "$REPO_ROOT/docs/adr" ;;
-    *)       echo "usage: dyflo --adr <n> approve|reject"; return 2 ;;
+    *)       echo "usage: amanu --adr <n> approve|reject"; return 2 ;;
   esac
 }
 
 do_check() {
-  echo "== runtime: $DYFLO_RUNTIME ($(rt_available && echo "$(rt_bin) installed" || echo "$(rt_bin) NOT on PATH")) =="
-  if [ -n "${DYFLO_MODEL:-}" ]; then
-    echo "== model: $DYFLO_MODEL (from DYFLO_MODEL) =="
+  echo "== runtime: $AMANU_RUNTIME ($(rt_available && echo "$(rt_bin) installed" || echo "$(rt_bin) NOT on PATH")) =="
+  if [ -n "${AMANU_MODEL:-}" ]; then
+    echo "== model: $AMANU_MODEL (from AMANU_MODEL) =="
   else
-    echo "== model: $DYFLO_RUNTIME's own default (set DYFLO_MODEL to force one, e.g. gpt-5) =="
+    echo "== model: $AMANU_RUNTIME's own default (set AMANU_MODEL to force one, e.g. gpt-5) =="
   fi
   echo "== engine self-checks =="
   python3 "$ENGINE/patterns/lookup.py" --self-check
@@ -374,7 +374,7 @@ do_check() {
 
 do_docs() {
   echo "== documenting $REPO_ROOT =="
-  command -v graphify >/dev/null || { echo "!! graphify not found; run dyflo --bootstrap first"; exit 1; }
+  command -v graphify >/dev/null || { echo "!! graphify not found; run amanu --bootstrap first"; exit 1; }
   [ -f "$REPO_ROOT/graphify-out/graph.json" ] || ( cd "$REPO_ROOT" && graphify update . )
   local focus="${1:-}"
   local msg="Use the doc-cartographer agent to document $REPO_ROOT into docs/ARCHITECTURE.md with Mermaid diagrams generated from the graph."
@@ -383,8 +383,8 @@ do_docs() {
 }
 
 # The ask-line: anything typed at `>` that isn't a menu choice is treated as a
-# question. It runs on a small/fast model with Dyflo's REAL state injected, and may
-# configure Dyflo itself (via config.py — validated writes, never a raw JSON edit).
+# question. It runs on a small/fast model with Amanu Intelligence's REAL state injected, and may
+# configure Amanu Intelligence itself (via config.py — validated writes, never a raw JSON edit).
 do_ask() {
   local q="$1"
   if ! rt_available; then
@@ -393,16 +393,16 @@ do_ask() {
   fi
   local cfg_json; cfg_json="$(python3 "$ENGINE/config.py" get --dir "$REPO_ROOT" 2>/dev/null || echo '{}')"
   local brief
-  brief="You are the built-in helper for Dyflo, a hybrid dev-loop CLI. Answer the user's question about Dyflo concisely (a few lines, plain text, no markdown headers). You are talking to them at Dyflo's interactive menu prompt.
+  brief="You are the built-in helper for Amanu Intelligence, a hybrid dev-loop CLI. Answer the user's question about Amanu Intelligence concisely (a few lines, plain text, no markdown headers). You are talking to them at Amanu Intelligence's interactive menu prompt.
 
 CURRENT STATE (real, do not contradict it):
-  runtime: $DYFLO_RUNTIME   (the coding-agent CLI running sessions)
-  model:   ${DYFLO_MODEL:-<unset — the CLI uses its own default model>}
+  runtime: $AMANU_RUNTIME   (the coding-agent CLI running sessions)
+  model:   ${AMANU_MODEL:-<unset — the CLI uses its own default model>}
   repo:    $REPO_ROOT
-  engine:  $DYFLO_HOME
-  dyflo.config.json: $cfg_json
+  engine:  $AMANU_HOME
+  amanu.config.json: $cfg_json
 
-WHAT DYFLO IS: it routes tickets into two lanes. 'auto' label -> autonomous lane (a
+WHAT AMANU IS: it routes tickets into two lanes. 'auto' label -> autonomous lane (a
 watcher runs a headless agent, one ticket -> one PR -> exit). 'hitl'/unlabeled ->
 research stage (blast radius via graphify + architecture pattern -> draft ADR you
 approve -> gated build). The router only ever DOWNGRADES; unlabeled work never runs
@@ -411,19 +411,19 @@ unattended.
 MENU: 1 assign (route tickets + pick one) | 2 research <id> | 3 self (equipped
 session) | 4 docs (Mermaid from graph) | 5 status (watchers/events) | 6 adr
 (list/approve/reject) | 7 check (self-checks) | q quit.
-FLAGS: dyflo --bootstrap|--assign [id]|--self|--docs [focus]|--status|--adr [n [approve|reject]]|--check
-ENV: DYFLO_RUNTIME (claude|cursor), DYFLO_MODEL (force a model; unset = CLI default),
-DYFLO_ASK_MODEL (model for THIS ask-line), DYFLO_ATTENDED=1 (run a headless action
-interactively), DYFLO_NOTIFY_CMD (pipe watcher events somewhere), DYFLO_STATE_DIR.
+FLAGS: amanu --bootstrap|--assign [id]|--self|--docs [focus]|--status|--adr [n [approve|reject]]|--check
+ENV: AMANU_RUNTIME (claude|cursor), AMANU_MODEL (force a model; unset = CLI default),
+AMANU_ASK_MODEL (model for THIS ask-line), AMANU_ATTENDED=1 (run a headless action
+interactively), AMANU_NOTIFY_CMD (pipe watcher events somewhere), AMANU_STATE_DIR.
 
-YOU MAY CHANGE DYFLO'S CONFIG when the user asks (e.g. 'switch me to cursor',
+YOU MAY CHANGE AMANU'S CONFIG when the user asks (e.g. 'switch me to cursor',
 'always use gpt-5', 'rename the auto label'). Do it by running, from $REPO_ROOT:
   python3 $ENGINE/config.py set runtime cursor --dir $REPO_ROOT
   python3 $ENGINE/config.py set model gpt-5 --dir $REPO_ROOT     (empty value clears it)
   python3 $ENGINE/config.py set label auto bot-ok --dir $REPO_ROOT
   python3 $ENGINE/config.py set adapter jira --dir $REPO_ROOT
 Then state plainly what you changed and that it takes effect on the next menu draw.
-Note: config.json sets the default; a DYFLO_RUNTIME/DYFLO_MODEL env var in the
+Note: config.json sets the default; a AMANU_RUNTIME/AMANU_MODEL env var in the
 current shell still overrides it for this session.
 
 RULES:
@@ -445,28 +445,28 @@ _looks_like_question() {
   esac
 }
 
-# Re-read runtime/model from dyflo.config.json (the ask-line may have just changed
+# Re-read runtime/model from amanu.config.json (the ask-line may have just changed
 # them). An explicit env var still wins — it's the more specific choice.
 _refresh_runtime_from_config() {
-  if [ -z "${DYFLO_RUNTIME_ENV_SET:-}" ]; then
+  if [ -z "${AMANU_RUNTIME_ENV_SET:-}" ]; then
     local rt; rt="$(cfg runtime)"
-    [ -n "$rt" ] && DYFLO_RUNTIME="$rt"
+    [ -n "$rt" ] && AMANU_RUNTIME="$rt"
   fi
-  if [ -z "${DYFLO_MODEL:-}" ]; then
+  if [ -z "${AMANU_MODEL:-}" ]; then
     local md; md="$(cfg model)"
-    [ -n "$md" ] && DYFLO_MODEL="$md"
+    [ -n "$md" ] && AMANU_MODEL="$md"
   fi
 }
 
 # persistent interactive loop: run an action, return to the menu, repeat.
 menu_loop() {
-  # model: whatever your claude/cursor is configured to use, unless DYFLO_MODEL forces one.
-  local model="${DYFLO_MODEL:-$DYFLO_RUNTIME default}"
-  local ask_model; ask_model="$(rt_ask_model)"; ask_model="${ask_model:-$DYFLO_RUNTIME default}"
+  # model: whatever your claude/cursor is configured to use, unless AMANU_MODEL forces one.
+  local model="${AMANU_MODEL:-$AMANU_RUNTIME default}"
+  local ask_model; ask_model="$(rt_ask_model)"; ask_model="${ask_model:-$AMANU_RUNTIME default}"
   while true; do
     echo
-    echo "── Dyflo ─────────────────────────────────────────────"
-    echo "  runtime: $DYFLO_RUNTIME    model: $model    repo: $REPO_ROOT"
+    echo "── Amanu Intelligence ─────────────────────────────────────────────"
+    echo "  runtime: $AMANU_RUNTIME    model: $model    repo: $REPO_ROOT"
     echo "──────────────────────────────────────────────────────"
     echo "  1) assign    route open tickets into lanes (+ pick one)"
     echo "  2) research  run the research stage on one HITL ticket"
@@ -481,7 +481,7 @@ menu_loop() {
     case "$choice" in
       1) do_assign ;;
       2) read -rp "ticket id to research: " rid; if [ -n "$rid" ]; then do_assign "$rid"; fi ;;
-      3) DYFLO_SELF_EXEC=0 do_self ;;   # child process, so the menu resumes after
+      3) AMANU_SELF_EXEC=0 do_self ;;   # child process, so the menu resumes after
       4) read -rp "focus (optional): " f; do_docs "$f" ;;
       5) do_status ;;
       6) read -rp "adr number (Enter to list): " an
@@ -495,7 +495,7 @@ menu_loop() {
            do_ask "$choice"
            # config may have just changed — re-resolve so the header tells the truth.
            _refresh_runtime_from_config
-           model="${DYFLO_MODEL:-$DYFLO_RUNTIME default}"
+           model="${AMANU_MODEL:-$AMANU_RUNTIME default}"
          else
            echo "  (unrecognized: $choice — pick 1-7/q, or ask a question in plain English)"
          fi ;;
@@ -515,8 +515,8 @@ case "${1:-}" in
   "" )
     # No TTY (CI / piped / remote) → don't block on a prompt; show usage and exit.
     if [ ! -t 0 ]; then
-      echo "Dyflo — no interactive terminal. Use an explicit command:"
-      echo "  dyflo --setup | --assign [id] | --self | --docs [focus] | --status | --adr [n [approve|reject]] | --bootstrap | --check"
+      echo "Amanu Intelligence — no interactive terminal. Use an explicit command:"
+      echo "  amanu --setup | --assign [id] | --self | --docs [focus] | --status | --adr [n [approve|reject]] | --bootstrap | --check"
       exit 0
     fi
     # First run in this repo (no config yet) → the welcome wizard, then the menu.
@@ -526,5 +526,5 @@ case "${1:-}" in
     fi
     menu_loop ;;
   -h|--help)   sed -n '2,18p' "$0" ;;
-  *) echo "usage: dyflo.sh [--bootstrap|--self|--assign [id]|--docs [focus]|--status|--adr [n [approve|reject]]|--check]"; exit 2 ;;
+  *) echo "usage: amanu.sh [--bootstrap|--self|--assign [id]|--docs [focus]|--status|--adr [n [approve|reject]]|--check]"; exit 2 ;;
 esac

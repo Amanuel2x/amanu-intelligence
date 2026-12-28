@@ -2,11 +2,11 @@
 """
 events.py — the autonomous lane's feedback trail.
 
-One append-only JSONL file at ~/.dyflo/events.jsonl. Each line is one thing an
+One append-only JSONL file at ~/.amanu/events.jsonl. Each line is one thing an
 agent did: {"ts", "agent", "ticket", "outcome", "pr_url"}. The watcher writes an
-event when a session opens a PR or files a bug; `dyflo --status` reads the tail.
+event when a session opens a PR or files a bug; `amanu --status` reads the tail.
 
-Optional integration without coupling: if $DYFLO_NOTIFY_CMD is set, each event
+Optional integration without coupling: if $AMANU_NOTIFY_CMD is set, each event
 line is piped to it (e.g. a Slack/ntfy one-liner). Notify failures never break the
 agent — the JSONL is the source of truth, the notifier is best-effort.
 
@@ -23,7 +23,7 @@ from pathlib import Path
 
 
 def _state_dir() -> Path:
-    return Path(os.getenv("DYFLO_STATE_DIR", str(Path.home() / ".dyflo")))
+    return Path(os.getenv("AMANU_STATE_DIR", str(Path.home() / ".amanu")))
 
 
 def events_path() -> Path:
@@ -50,7 +50,7 @@ def record(agent: str, ticket, outcome: str, pr_url: str = "", *, ts: str | None
 
 
 def _notify(line: str) -> None:
-    cmd = os.getenv("DYFLO_NOTIFY_CMD")
+    cmd = os.getenv("AMANU_NOTIFY_CMD")
     if not cmd:
         return
     try:  # ponytail: best-effort — a broken notifier must never fail the agent.
@@ -83,8 +83,8 @@ def tail(n: int = 20, agent: str | None = None) -> list[dict]:
 def _self_check() -> None:
     import tempfile
     with tempfile.TemporaryDirectory() as d:
-        os.environ["DYFLO_STATE_DIR"] = d
-        os.environ.pop("DYFLO_NOTIFY_CMD", None)
+        os.environ["AMANU_STATE_DIR"] = d
+        os.environ.pop("AMANU_NOTIFY_CMD", None)
         assert tail() == [], "empty before any write"
         e1 = record("Tessy", 42, "pr_opened", "http://pr/1", ts="2026-01-01T00:00:00+00:00")
         assert e1["agent"] == "Tessy" and e1["ticket"] == "42"
@@ -100,7 +100,7 @@ def _self_check() -> None:
         assert len(tail()) == 2, "torn line skipped"
         # notify hook fires (write a sentinel via the shell command)
         sentinel = Path(d) / "notified.txt"
-        os.environ["DYFLO_NOTIFY_CMD"] = f"cat >> {sentinel}"
+        os.environ["AMANU_NOTIFY_CMD"] = f"cat >> {sentinel}"
         record("Coder", 9, "pr_opened", "http://pr/9", ts="2026-01-01T00:02:00+00:00")
         assert sentinel.exists() and "pr_opened" in sentinel.read_text(), "notify cmd got the line"
     print("events self-check OK — append, tail, agent filter, torn-line skip, notify hook")

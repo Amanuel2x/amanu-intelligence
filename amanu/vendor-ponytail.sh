@@ -23,13 +23,13 @@ import glob, os, sys
 repo = sys.argv[1]
 self_dir = sys.argv[2]
 dest = os.path.join(repo, "AGENTS.md")
-BEGIN = "<!-- ponytail:begin (vendored by dyflo) -->"
+BEGIN = "<!-- ponytail:begin (vendored by amanu) -->"
 END = "<!-- ponytail:end -->"
 
 # Locate ponytail's canonical AGENTS.md — newest installed plugin version if present,
-# else the copy bundled with Dyflo (so the autonomous lane gets ponytail discipline on
+# else the copy bundled with Amanu Intelligence (so the autonomous lane gets ponytail discipline on
 # a bare remote box where the plugin isn't installed). Ponytail is MIT-licensed;
-# see dyflo/vendor/ponytail-LICENSE.
+# see amanu/vendor/ponytail-LICENSE.
 cands = sorted(
     glob.glob(os.path.expanduser("~/.claude/plugins/cache/ponytail/ponytail/*/AGENTS.md")),
     key=os.path.getmtime, reverse=True,
@@ -39,7 +39,7 @@ if cands:
     src = cands[0]
 elif os.path.exists(bundled):
     src = bundled
-    print(f"   (ponytail plugin not found — using the copy bundled with Dyflo)")
+    print(f"   (ponytail plugin not found — using the copy bundled with Amanu Intelligence)")
 else:
     sys.exit("!! ponytail AGENTS.md not found (no plugin, no bundled copy).\n"
              f"   Install the ponytail plugin, or copy its AGENTS.md into {dest} manually.")

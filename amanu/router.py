@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Dyflo router — decide a ticket's lane from its labels. Deterministic, no LLM.
+Amanu Intelligence router — decide a ticket's lane from its labels. Deterministic, no LLM.
 
     auto            → AUTONOMOUS lane (the watcher runs it headless)
     hitl / unlabeled → HITL lane (research stage → your approval → TRIP)
@@ -29,11 +29,11 @@ HITL = "hitl"
 
 
 def _config_labels() -> tuple[str, str]:
-    """Read renamed lane labels from dyflo.config.json (repo cwd), if present.
+    """Read renamed lane labels from amanu.config.json (repo cwd), if present.
     This is what makes the README's 'rename auto/hitl to whatever your team uses'
     real — the lane semantics never change, only the label spellings."""
     import json
-    cfg = Path("dyflo.config.json")
+    cfg = Path("amanu.config.json")
     if cfg.exists():
         try:
             labels = json.loads(cfg.read_text(encoding="utf-8")).get("labels", {})
@@ -73,7 +73,7 @@ def _self_check() -> None:
     assert lane_for(tk(["AUTO"])) == AUTO, "label match is case-insensitive"
     assert lane_for(tk(["auto", "hitl"])) == HITL, "hitl wins the tie — never auto-run a hitl ticket"
     assert lane_for(tk(["bug", "auto", "p1"])) == AUTO, "auto among other labels still routes auto"
-    # renamed labels (dyflo.config.json "labels" key) keep the same semantics
+    # renamed labels (amanu.config.json "labels" key) keep the same semantics
     assert lane_for(tk(["bot-ok"]), "bot-ok", "review-me") == AUTO, "renamed auto label routes auto"
     assert lane_for(tk(["auto"]), "bot-ok", "review-me") == HITL, "old spelling no longer routes auto after rename"
     assert lane_for(tk([]), "bot-ok", "review-me") == HITL, "unlabeled stays HITL under renamed labels"
@@ -82,10 +82,10 @@ def _self_check() -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Dyflo router")
-    ap.add_argument("--adapter", default=os.getenv("DYFLO_ADAPTER", "github"))
+    ap = argparse.ArgumentParser(description="Amanu Intelligence router")
+    ap.add_argument("--adapter", default=os.getenv("AMANU_ADAPTER", "github"))
     ap.add_argument("--label", default=None, help="filter tickets by label at the source")
-    ap.add_argument("--repo", default=None, help="sets $DYFLO_REPO for the adapter")
+    ap.add_argument("--repo", default=None, help="sets $AMANU_REPO for the adapter")
     ap.add_argument("--json", action="store_true",
                     help="emit the routed lanes as JSON (for the launcher's ticket picker)")
     ap.add_argument("--self-check", action="store_true")
@@ -95,7 +95,7 @@ def main() -> int:
         _self_check()
         return 0
     if args.repo:
-        os.environ["DYFLO_REPO"] = args.repo
+        os.environ["AMANU_REPO"] = args.repo
 
     lanes = route(args.adapter, args.label)
     if args.json:

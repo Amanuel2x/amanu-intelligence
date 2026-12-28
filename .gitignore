@@ -1,13 +1,11 @@
+
 # Graphify knowledge-graph build artifacts (rebuilt via `graphify update .`)
-graphify-out/
-
-# Python
-__pycache__/
-*.pyc
-
-# Per-repo config lives in the TARGET repo, not here — but ignore a stray one
-dyflo.config.json
-
 # OS / editor
-.DS_Store
+# Per-repo config lives in the TARGET repo, not here — but ignore a stray one
+# Python
+*.pyc
 *.swp
+.DS_Store
+__pycache__/
+amanu.config.json
+graphify-out/

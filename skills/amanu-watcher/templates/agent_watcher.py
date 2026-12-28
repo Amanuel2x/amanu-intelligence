@@ -30,12 +30,12 @@ GITHUB_API = "https://api.github.com"
 
 
 def _record_event(agent: str, ticket, outcome: str, pr_url: str = "") -> None:
-    """Append one line to ~/.dyflo/events.jsonl so `dyflo --status` can see what the
+    """Append one line to ~/.amanu/events.jsonl so `amanu --status` can see what the
     autonomous lane did. Standalone (no engine import — this template runs from the
     repo root): if the engine's events.py is importable we reuse it, else we inline
-    the same append + optional DYFLO_NOTIFY_CMD pipe. Best-effort — never fatal."""
+    the same append + optional AMANU_NOTIFY_CMD pipe. Best-effort — never fatal."""
     try:
-        state = Path(os.getenv("DYFLO_STATE_DIR", str(Path.home() / ".dyflo")))
+        state = Path(os.getenv("AMANU_STATE_DIR", str(Path.home() / ".amanu")))
         ev = {
             "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "agent": agent,
@@ -47,7 +47,7 @@ def _record_event(agent: str, ticket, outcome: str, pr_url: str = "") -> None:
         state.mkdir(parents=True, exist_ok=True)
         with (state / "events.jsonl").open("a", encoding="utf-8") as fh:
             fh.write(line + "\n")
-        cmd = os.getenv("DYFLO_NOTIFY_CMD")
+        cmd = os.getenv("AMANU_NOTIFY_CMD")
         if cmd:
             subprocess.run(cmd, shell=True, input=line + "\n", text=True,
                            timeout=10, check=False)
@@ -64,7 +64,7 @@ class AgentConfig:
     go_prompt_file: Path                         # opening prompt
     integration_prompt: str                      # end-of-sprint verification prompt
     runtime: str = "claude"                      # "claude" | "cursor" (which headless agent)
-    model: str = "claude-sonnet-4-6"             # model id for the chosen runtime
+    model: str = "claude-sonnet-5-6"             # model id for the chosen runtime
     config_dir: str | None = None                # CLAUDE_CONFIG_DIR / CURSOR_CONFIG_DIR isolation
     queue_file: Path | None = None               # optional queue.json (priority)
     banner: str = ""

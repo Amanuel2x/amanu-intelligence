@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-config.py — read/write dyflo.config.json deterministically.
+config.py — read/write amanu.config.json deterministically.
 
-The menu's ask-line can auto-configure Dyflo, but an LLM must never hand-edit this
+The menu's ask-line can auto-configure Amanu Intelligence, but an LLM must never hand-edit this
 file: a hallucinated key or a dropped brace silently breaks routing. So every write
 goes through here — a fixed set of keys, validated values, atomic write, unknown
 keys preserved.
@@ -20,12 +20,12 @@ import json
 import sys
 from pathlib import Path
 
-CONFIG_NAME = "dyflo.config.json"
+CONFIG_NAME = "amanu.config.json"
 BUILTIN_RUNTIMES = ("claude", "cursor")
 DEFAULTS = {"adapter": "github", "labels": {"auto": "auto", "hitl": "hitl"}, "runtime": "claude"}
 
 # A custom runtime is any other agent CLI the user declares (codex, grok, gemini…).
-# Dyflo can't know their flags, so the user supplies them once and the engine stays
+# Amanu Intelligence can't know their flags, so the user supplies them once and the engine stays
 # generic. Required: bin. Optional: headless/interactive flag lists, model_flag,
 # ask_model. ponytail: no validation of the flags themselves — we can't verify a CLI
 # we don't have; a wrong flag surfaces immediately on first run, loudly.
@@ -48,14 +48,14 @@ def load(repo: Path) -> dict:
 
 
 class ConfigWriteError(Exception):
-    """Couldn't write dyflo.config.json — usually a read-only / root-owned dir.
+    """Couldn't write amanu.config.json — usually a read-only / root-owned dir.
     Carries a human-actionable message; callers print it instead of a traceback."""
 
 
 def save(repo: Path, data: dict) -> Path:
     """Atomic write so a crash mid-write can't leave a truncated config.
     Turns a permission/OS error into a clear ConfigWriteError naming the fix —
-    running Dyflo in a dir you can't write to (e.g. /opt/... owned by root) is a
+    running Amanu Intelligence in a dir you can't write to (e.g. /opt/... owned by root) is a
     common setup, and a raw PermissionError traceback helps no one."""
     p = path_for(repo)
     try:
@@ -69,7 +69,7 @@ def save(repo: Path, data: dict) -> Path:
             f"can't write {p.name} in {d} ({e.strerror or e}).\n"
             f"   That directory isn't writable by you. Either:\n"
             f"     • take ownership:  sudo chown -R $(id -un) {d}\n"
-            f"     • or run dyflo from a directory you can write to."
+            f"     • or run amanu from a directory you can write to."
         ) from None
     return p
 
@@ -105,7 +105,7 @@ def set_runtime(repo: Path, value: str) -> str:
 def add_runtime(repo: Path, name: str, bin_: str, *, headless: list[str] | None = None,
                 interactive: list[str] | None = None, model_flag: str = "--model",
                 ask_model: str = "") -> str:
-    """Declare a custom agent CLI (codex, grok, gemini, …) so DYFLO_RUNTIME=<name>
+    """Declare a custom agent CLI (codex, grok, gemini, …) so AMANU_RUNTIME=<name>
     works without engine changes. The user owns the flags — we can't verify a CLI we
     don't have installed."""
     n = name.strip().lower()
@@ -285,7 +285,7 @@ def _self_check() -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Dyflo config")
+    ap = argparse.ArgumentParser(description="Amanu Intelligence config")
     ap.add_argument("action", nargs="?", default="get",
                     choices=["get", "set", "add-runtime", "runtimes"])
     ap.add_argument("key", nargs="?")
@@ -321,9 +321,9 @@ def main() -> int:
                             headless=args.headless.split() if args.headless else None,
                             interactive=args.interactive.split() if args.interactive else None,
                             model_flag=args.model_flag, ask_model=args.ask_model)
-            print(f"declared runtime {n!r} → use it with: DYFLO_RUNTIME={n} (or config.py set runtime {n})")
+            print(f"declared runtime {n!r} → use it with: AMANU_RUNTIME={n} (or config.py set runtime {n})")
         except ConfigWriteError as e:
-            print(f"dyflo: {e}", file=sys.stderr)
+            print(f"amanu: {e}", file=sys.stderr)
             return 1
         except ValueError as e:
             print(f"error: {e}", file=sys.stderr)
@@ -357,7 +357,7 @@ def main() -> int:
             print(f"unknown key {args.key!r}; use runtime|model|adapter|label", file=sys.stderr)
             return 2
     except ConfigWriteError as e:
-        print(f"dyflo: {e}", file=sys.stderr)
+        print(f"amanu: {e}", file=sys.stderr)
         return 1
     except (ValueError, IndexError) as e:
         print(f"error: {e}", file=sys.stderr)

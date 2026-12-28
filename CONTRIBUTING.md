@@ -1,6 +1,6 @@
-# Contributing to Dyflo
+# Contributing to Amanu Intelligence
 
-Thanks for hacking on Dyflo. It's meant to be forked and bent to your own workflow —
+Thanks for hacking on Amanu Intelligence. It's meant to be forked and bent to your own workflow —
 here's how to change it without breaking it.
 
 ## Run the tests
@@ -25,8 +25,8 @@ Green means you're good. CI runs it on Python 3.10–3.13.
 Every engine module carries its own test as a `--self-check` flag:
 
 ```bash
-python3 dyflo/router.py --self-check
-python3 dyflo/config.py --self-check
+python3 amanu/router.py --self-check
+python3 amanu/config.py --self-check
 ```
 
 `test.sh` **discovers** these by grep, so **a new module with a `--self-check` is
@@ -35,16 +35,16 @@ picked up automatically** — you don't edit CI. If you add a module with real l
 the logic breaks. That's the whole test strategy: no framework, no fixtures, one
 runnable check living next to the code it guards.
 
-`dyflo --check` runs the same self-checks plus the runtime line (it needs `graphify`
+`amanu --check` runs the same self-checks plus the runtime line (it needs `graphify`
 installed); `./test.sh` is the graphify-free version CI uses.
 
 ## Layout, briefly
 
-- `dyflo.sh` — the launcher / menu (bash)
-- `dyflo/runtime.sh` — the claude/cursor/custom-runtime abstraction (bash)
-- `dyflo/*.py` — the engine: `router`, `config`, `adr`, `status`, `events`,
+- `amanu.sh` — the launcher / menu (bash)
+- `amanu/runtime.sh` — the claude/cursor/custom-runtime abstraction (bash)
+- `amanu/*.py` — the engine: `router`, `config`, `adr`, `status`, `events`,
   `patterns/lookup`, `docs/graph_to_mermaid`, `adapters/`
-- `skill/` — the `/dyflo` + `/dyflo-watcher` skills
+- `skill/` — the `/amanu` + `/amanu-watcher` skills
 - `test.sh` — this suite
 
 ## House style
@@ -57,11 +57,11 @@ installed); `./test.sh` is the graphify-free version CI uses.
   this via shellcheck.
 - **Don't touch the invariant.** The router only ever *downgrades*; unlabeled work
   never runs unattended. Any change there needs a self-check proving it holds.
-- **Adding a ticket source?** Drop `dyflo/adapters/<name>.py` exposing
+- **Adding a ticket source?** Drop `amanu/adapters/<name>.py` exposing
   `list_open_tickets(label)` + `set_label(id, label)` returning the envelope
   `{id, title, body, labels, url}`. No core changes.
 
 ## PRs
 
 Small, focused, green. Say what you changed and why in the description. If it changes
-behavior, note it — Dyflo is used headless, so surprises are expensive.
+behavior, note it — Amanu Intelligence is used headless, so surprises are expensive.

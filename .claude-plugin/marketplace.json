@@ -1,0 +1,11 @@
+{
+  "name": "amanu-intelligence",
+  "owner": { "name": "Amanuel" },
+  "plugins": [
+    {
+      "name": "amanu-intelligence",
+      "source": "./",
+      "description": "Lean routing layer for Claude Code. Sharpen the prompt, pick at most 3 skills, route to the cheapest capable model, keep context small."
+    }
+  ]
+}

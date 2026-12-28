@@ -32,7 +32,7 @@ def find_watchers(repo_root: Path) -> list[Path]:
 def _grep_assign(text: str, var: str) -> str | None:
     """Pull a top-level `VAR = "value"` (or os.getenv default) out of a watcher file
     by regex — no import, so a watcher needing httpx/creds can still be inspected."""
-    # LABEL = "backend"   /   LABEL = os.getenv("DYFLO_LABEL", "backend")
+    # LABEL = "backend"   /   LABEL = os.getenv("AMANU_LABEL", "backend")
     m = re.search(rf'^{var}\s*=\s*os\.getenv\([^,]+,\s*["\']([^"\']*)["\']\)', text, re.M)
     if m:
         return m.group(1)
@@ -104,10 +104,10 @@ def report(repo_root: Path, events_n: int = 8) -> str:
     lines: list[str] = []
     watchers = find_watchers(repo_root)
     login = _gh_login()
-    lines.append(f"== Dyflo status — {repo_root} ==")
+    lines.append(f"== Amanu Intelligence status — {repo_root} ==")
     lines.append(f"gh login: {login or '(none / not authed)'}")
     if not watchers:
-        lines.append("no *-watcher.py in this repo (set one up via the dyflo-watcher skill).")
+        lines.append("no *-watcher.py in this repo (set one up via the amanu-watcher skill).")
     for w in watchers:
         name = w.name[:-len("-watcher.py")]
         text = w.read_text(encoding="utf-8", errors="replace")
@@ -141,7 +141,7 @@ def _self_check() -> None:
         root = Path(d)
         # a realistic generated watcher
         (root / "backend-watcher.py").write_text(
-            'LABEL = os.getenv("DYFLO_LABEL", "backend")\nREPO = "o/r"\n', encoding="utf-8")
+            'LABEL = os.getenv("AMANU_LABEL", "backend")\nREPO = "o/r"\n', encoding="utf-8")
         (root / "tessy-watcher.py").write_text('LABEL = "tests"\n', encoding="utf-8")
         (root / "backend-queue.json").write_text(
             json.dumps({"order": [1, 2, 3, 4], "skip": [2]}), encoding="utf-8")
@@ -155,14 +155,14 @@ def _self_check() -> None:
         assert is_running(root / "tessy-watcher.py") is False
 
         # report runs end-to-end with gh/pgrep possibly absent — must not raise
-        os.environ["DYFLO_STATE_DIR"] = d
+        os.environ["AMANU_STATE_DIR"] = d
         text = report(root)
         assert "backend" in text and "tessy" in text and "recent events" in text
     print("status self-check OK — discover watchers, parse label, queue depth, report renders")
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Dyflo watcher status")
+    ap = argparse.ArgumentParser(description="Amanu Intelligence watcher status")
     ap.add_argument("--repo-root", default=".")
     ap.add_argument("--events", type=int, default=8)
     ap.add_argument("--self-check", action="store_true")

@@ -1,13 +1,13 @@
 ---
-name: dyflo
+name: amanu
 description: |
   Repository-agnostic hybrid dev loop. Routes an incoming ticket (GitHub Issue,
   Jira, or any adapter) into one of two lanes by label: an AUTONOMOUS lane
-  (small/mundane work → the dyflo-watcher runs it headless,
+  (small/mundane work → the amanu-watcher runs it headless,
   one-ticket-one-PR-exit) or a HITL lane (big/risky work → a research stage
   computes blast radius and picks an architecture pattern, emits a draft ADR you
   approve, then TRIP plans/implements/releases with human gates). Use when the
-  user says "dyflo", "assign this ticket", "research this issue before I plan
+  user says "amanu", "assign this ticket", "research this issue before I plan
   it", "route this ticket", "set up the hybrid agent loop", "run the research
   stage", or wants the launcher that turns on assign-or-do-it-yourself. The
   research stage is the core: it fuses Graphify blast radius + the vendored
@@ -17,7 +17,7 @@ description: |
   ticket into unattended execution — the research stage only ever downgrades.
 ---
 
-# Dyflo — hybrid autonomous + HITL dev loop (`/dyflo`)
+# Amanu Intelligence — hybrid autonomous + HITL dev loop (`/amanu`)
 
 One entry point wraps any repo. From it you either **assign** work (hand off a
 ticket, the system routes it) or **do the work yourself** (an interactive session
@@ -38,14 +38,14 @@ ticket → adapter → ROUTER (by label)
 
 | Lane | Label | Who runs it | Human gate |
 |------|-------|-------------|------------|
-| Autonomous | `auto` | `dyflo-watcher`, headless `claude -p` | none (PR only; a human merges — run `/code-review <pr#>` first, plus `/security-review` if the diff touches auth/secrets/validation) |
+| Autonomous | `auto` | `amanu-watcher`, headless `claude -p` | none (PR only; a human merges — run `/code-review <pr#>` first, plus `/security-review` if the diff touches auth/secrets/validation) |
 | HITL | `hitl` / unlabeled | research stage → TRIP | ADR approval, plan, diff |
 
 The router **only downgrades** (research may relabel `hitl`→`auto`). It never
 auto-escalates a small ticket into unattended execution. That is the one safety
 invariant of the whole system.
 
-## Prerequisites (bootstrap once per repo — `dyflo.sh` does this)
+## Prerequisites (bootstrap once per repo — `amanu.sh` does this)
 
 1. **Graph:** `graphify update .` at repo root → `graphify-out/graph.json`. Enable
    the `graphify` MCP server (install.sh registers it; `mcp-server.json` has the
@@ -55,7 +55,7 @@ invariant of the whole system.
    (the watcher go-prompt already treats CLAUDE.md/AGENTS.md as mandatory). See the
    `vendor-ponytail` reference.
 3. **Labels:** `auto`, `hitl` exist on the ticket source.
-4. **Watcher:** `/dyflo-watcher` set up for the `auto` label (ships with Dyflo — Tessy/Quin specialist briefs included).
+4. **Watcher:** `/amanu-watcher` set up for the `auto` label (ships with Amanu Intelligence — Tessy/Quin specialist briefs included).
 
 ## The research stage (run for every `hitl`/unlabeled ticket)
 
@@ -79,9 +79,9 @@ radius vs. wide cross-module ripple is what separates the two exits below.
 
 ### 2 — Pattern match (vendored catalog, live fallback)
 ```bash
-python3 "$DYFLO_HOME/dyflo/patterns/lookup.py" "<ticket title + body + blast-radius summary>"
+python3 "$AMANU_HOME/amanu/patterns/lookup.py" "<ticket title + body + blast-radius summary>"
 ```
-(`DYFLO_HOME` is the Dyflo repo path — install.sh stamps it in a comment at the
+(`AMANU_HOME` is the Amanu Intelligence repo path — install.sh stamps it in a comment at the
 bottom of this file.)
 - A ranked hit (score ≥ threshold) → candidate pattern(s), each cited to a
   canonical URL (GoF / Fowler PoEAA / microservices.io / Hohpe EIP).
@@ -136,9 +136,9 @@ Surface the draft ADR for approval. On approval, `/TRIP-1-plan <the ADR>` picks 
 up; the human gates then hold at plan and at diff, and `/TRIP-3-release` opens the PR.
 
 ## Reference
-- `$DYFLO_HOME/dyflo/patterns/catalog.json` — vendored pattern index (4 canonical sources).
-- `$DYFLO_HOME/dyflo/patterns/lookup.py` — matcher + `--self-check` (ranking + miss).
-- `$DYFLO_HOME/dyflo/adapters/` — ticket-source adapters (agnostic ingestion; GitHub first).
+- `$AMANU_HOME/amanu/patterns/catalog.json` — vendored pattern index (4 canonical sources).
+- `$AMANU_HOME/amanu/patterns/lookup.py` — matcher + `--self-check` (ranking + miss).
+- `$AMANU_HOME/amanu/adapters/` — ticket-source adapters (agnostic ingestion; GitHub first).
 - `references/vendor-ponytail.md` (beside this file) — how ponytail reaches the autonomous lane.
-- `/dyflo-watcher` skill (ships with Dyflo, installed by install.sh) — the autonomous watcher: engine + generalist/Tessy/Quin briefs.
+- `/amanu-watcher` skill (ships with Amanu Intelligence, installed by install.sh) — the autonomous watcher: engine + generalist/Tessy/Quin briefs.
 - TRIP skills (`/TRIP-1-plan`, `/TRIP-2-implement`, `/TRIP-3-release`) — the HITL lane.

@@ -5,7 +5,7 @@ Polls {REPO} for open issues labeled `{LABEL}`; launches a headless coding-agent
 session when there is eligible work and no failing PR of its own.
 
 Runtime is set below (claude | cursor). Override without editing this file:
-  DYFLO_RUNTIME=cursor DYFLO_MODEL=gpt-5 python3 {name}-watcher.py
+  AMANU_RUNTIME=cursor AMANU_MODEL=gpt-5 python3 {name}-watcher.py
 
 Usage:  python3 {name}-watcher.py   (Ctrl+C to stop)
 """
@@ -25,8 +25,8 @@ LABEL = "{LABEL}"
 
 # Which headless agent runs the sessions, and which model. Env wins over the
 # defaults so the same watcher runs on Claude (personal) or Cursor (work).
-RUNTIME = os.getenv("DYFLO_RUNTIME", "{RUNTIME}")            # claude | cursor
-MODEL = os.getenv("DYFLO_MODEL", "{MODEL}")                  # e.g. claude-sonnet-4-6 / gpt-5
+RUNTIME = os.getenv("AMANU_RUNTIME", "{RUNTIME}")            # claude | cursor
+MODEL = os.getenv("AMANU_MODEL", "{MODEL}")                  # e.g. claude-sonnet-5-6 / gpt-5
 
 # Each agent gets its OWN config dir so sessions/accounts don't collide
 # (CLAUDE_CONFIG_DIR for claude, CURSOR_CONFIG_DIR for cursor — the engine picks).
