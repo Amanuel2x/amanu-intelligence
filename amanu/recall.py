@@ -92,6 +92,9 @@ def _walk(root: Path) -> dict[str, int]:
             full = os.path.join(base, name)
             if not os.path.islink(full) and os.path.isfile(full):
                 out[Path(os.path.relpath(full, root)).as_posix()] = os.stat(full).st_mtime_ns
+    for full in Path(root).glob(".amanu/digest/*.md"):  # gc's session summaries, the one part of .amanu indexed
+        if full.is_file() and not full.is_symlink():
+            out[full.relative_to(root).as_posix()] = full.stat().st_mtime_ns
     return out
 
 
@@ -375,6 +378,9 @@ def _self_check() -> None:
             assert all(line in render(hits, 10**6).splitlines() for line in out.splitlines()), "cut mid-line"
         assert render(hits, 1200), "something fits the default budget"
         assert stats(root)["chunks"]["code"] == 2
+        put(".amanu/digest/2026-01.md", "# January\nWe adopted feature flags.\n")
+        digest = query("feature flags", root=root)[0]
+        assert (digest["path"], digest["kind"]) == (".amanu/digest/2026-01.md", "note"), digest
 
     assert [i for i, _ in rrf(["a", "b", "c"], ["b", "c", "d"])] == ["b", "c", "a", "d"]
     print("recall self-check OK — ranking, symbol lines, link graph, edit/delete reindex, "

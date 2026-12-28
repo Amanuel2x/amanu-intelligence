@@ -1,0 +1,7 @@
+// Adapted from 8bitcn (MIT, (c) 2025 8bitcn), item "radix__button" (the "shaded" pixel border). https://www.8bitcn.com
+// Changes: the border classes only, to put on any button or link; no retro.css, no remote font.
+export const pixelButton = [
+  "relative inline-flex min-h-11 items-center justify-center gap-2 border-none px-5 font-pixel text-lg leading-none transition-transform active:translate-y-1 focus-visible:outline-offset-8",
+  "[--pixel-border:var(--text)] before:pointer-events-none before:absolute before:border-(--pixel-border) after:pointer-events-none after:absolute after:border-(--pixel-border)",
+  "[--pixel-shade:color-mix(in_oklab,var(--bg)_28%,transparent)] ring-0 [--tw-ring-offset-shadow:-12px_0_0_-6px_var(--pixel-border),12px_0_0_-6px_var(--pixel-border)] before:inset-x-[6px] before:-top-[6px] before:h-[18px] before:border-t-[6px] before:shadow-[-12px_0_0_-6px_var(--pixel-shade),-12px_6px_0_-6px_var(--pixel-shade),12px_0_0_-6px_var(--pixel-shade),-12px_0_0_-6px_var(--pixel-border),12px_0_0_-6px_var(--pixel-border),inset_6px_6px_0_0_var(--pixel-shade)] after:inset-x-[6px] after:-bottom-[6px] after:h-[18px] after:border-b-[6px] after:shadow-[12px_0_0_-6px_var(--pixel-shade),12px_-6px_0_-6px_var(--pixel-shade),-12px_0_0_-6px_var(--pixel-shade),-12px_0_0_-6px_var(--pixel-border),12px_0_0_-6px_var(--pixel-border),inset_-6px_-6px_0_0_var(--pixel-shade)]",
+].join(" ")

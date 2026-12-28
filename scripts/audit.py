@@ -6,22 +6,41 @@ import os
 import re
 import statistics
 import time
+from collections import Counter
+from datetime import date, datetime, timedelta
 
 HOME = os.path.expanduser("~/.claude")
 
 
-def prompts():
+def history():
     out = []
     try:
         with open(os.path.join(HOME, "history.jsonl"), errors="ignore") as f:
             for line in f:
                 try:
-                    out.append(json.loads(line).get("display") or "")
+                    record = json.loads(line)
+                    if isinstance(record, dict):
+                        out.append(record)
                 except ValueError:
                     pass
     except OSError:
         pass
     return out
+
+
+def by_day(records, days=84):
+    """ISO date -> prompt count for the last `days` days (local time). Days with none are left out."""
+    today = date.today()
+    first = today - timedelta(days=days - 1)
+    stamps = (r.get("timestamp") for r in records)  # milliseconds
+    seen = Counter(datetime.fromtimestamp(t / 1000).date() for t in stamps if isinstance(t, (int, float)) and 0 < t < 4e12)
+    return {d.isoformat(): n for d, n in sorted(seen.items()) if first <= d <= today}
+
+
+def newest_day(records):
+    """ISO date of the newest stamped record, or None. History can stop long before today."""
+    stamps = [r["timestamp"] for r in records if isinstance(r.get("timestamp"), (int, float)) and 0 < r["timestamp"] < 4e12]
+    return datetime.fromtimestamp(max(stamps) / 1000).date().isoformat() if stamps else None
 
 
 def pct(n, total):
@@ -58,7 +77,8 @@ def skills_used(days=60):
 
 def collect():
     """Counts only, never prompt text."""
-    ps = prompts()
+    records = history()
+    ps = [r.get("display") or "" for r in records]
     md = [os.path.join(HOME, "CLAUDE.md"), "CLAUDE.md"]
     try:
         env = json.load(open(os.path.join(HOME, "settings.json"))).get("env", {})
@@ -66,6 +86,8 @@ def collect():
         env = {}
     return {
         "prompts": len(ps),
+        "by_day": by_day(records),
+        "history_through": newest_day(records),
         "median_len": int(statistics.median(len(p) for p in ps)) if ps else 0,
         "model_effort_switches": count(ps, r"^/(model|effort)"),
         "clear": count(ps, r"^/clear"),

@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -104,6 +105,9 @@ def self_check():
     codes = [status for status, _ in results]
     assert codes == [200, 200, 200, 404, 404], codes
     assert "prompts" in json.loads(results[1][1]), results[1][1][:200]
+    now = time.time() * 1000
+    days = audit.by_day([{"timestamp": now}, {"timestamp": now}, {"timestamp": now - 100 * 86400000}, {}])
+    assert list(days.values()) == [2], days  # today counted, older than 84 days and unstamped dropped
     print("console self-check OK — allowlist serves 200, traversal 404, /api/audit is JSON")
 
 

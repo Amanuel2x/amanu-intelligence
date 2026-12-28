@@ -262,7 +262,7 @@ def _self_check() -> None:
         assert spec["ask_model"] == "grok-3-mini", spec
 
     # A read-only repo dir raises ConfigWriteError (clean message), not a traceback.
-    # This is the /opt/paperclip case: dir owned by root, ec2-user can't write.
+    # Example: a deploy dir owned by root that the login user can't write.
     import os
     import stat
     if os.geteuid() != 0:  # root ignores dir perms, so this check is meaningless as root

@@ -6,6 +6,8 @@ argument-hint: "[question]"
 
 # Recall
 
+The session already has a project state brief (branch, layout, recent commits, latest notes); query recall for details.
+
 Run from the project root:
 
 ```bash

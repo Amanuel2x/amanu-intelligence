@@ -64,12 +64,12 @@ Pick from this table. Use the first option that is installed. If neither is, use
 
 | Intent | Built in | If installed |
 |---|---|---|
-| Plan a feature | plan mode | `ecc:plan`, `TRIP-1-plan`, `amanu-intelligence:amanu` for ticket-driven L work |
+| Plan a feature | plan mode | `amanu-intelligence:plan`, `TRIP-1-plan`, `amanu-intelligence:amanu` for ticket-driven L work |
 | Bug or regression | reproduce, then trace callers | `gitnexus-debugging`, `ecc:silent-failure-hunter` agent |
 | How does this work | `Explore` agent | `gitnexus-exploring`, `graphify` |
-| Refactor or cleanup | `/simplify` | `gitnexus-refactoring`, `ponytail:ponytail-review` |
+| Refactor or cleanup | `/simplify` | `gitnexus-refactoring`, `amanu-intelligence:ponytail-review` |
 | UI | none | `frontend-design:frontend-design` |
-| Auth, input, secrets, payments | `/security-review` | `ecc:security-review` |
+| Auth, input, secrets, payments | `/security-review` | `amanu-intelligence:security-review` |
 | Review a finished diff | `/code-review` | the stack reviewer agent, such as `ecc:python-reviewer` |
 | Research a library | web search | `ecc:search-first` |
 | Before saying done | run the `Done when` check | `ecc:verification-loop` |

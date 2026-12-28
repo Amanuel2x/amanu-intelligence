@@ -1,19 +1,20 @@
 import * as m from "motion/react-m"
 import { useEffect, useRef, useState } from "react"
-import { Check, Copy, FileCode2, History, Link2, NotebookPen, Search, TriangleAlert } from "lucide-react"
-import { Wires } from "@/components/wires"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { Check, Copy, TriangleAlert } from "lucide-react"
+import { Badge } from "@/components/afterglow/badge"
+import { Button } from "@/components/afterglow/button"
+import { Kbd } from "@/components/afterglow/kbd"
+import { Led } from "@/components/afterglow/led"
+import { Skeleton } from "@/components/afterglow/skeleton"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/afterglow/tooltip"
+import { TickBar } from "@/components/dashboardcn/tick-bar"
 import { api, copyText, KINDS, KIND_COLOR, toKind, type Hit, type Kind, type Stats } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 const EXAMPLES = ["daily cap claim", "skill routing", "prompt cache"]
-const ICONS = { code: FileCode2, note: NotebookPen, session: History }
+const BADGE = { code: "steel", note: "amber", session: "default" } as const
 const PORT_NAME: Record<Kind, string> = { code: "Code", note: "Notes", session: "Sessions" }
+const LIMIT = 8 // results asked for, and ticks per source meter: one tick is one hit
 
 function ago(iso: string) {
   const s = (Date.now() - Date.parse(iso)) / 1000
@@ -33,14 +34,12 @@ function IndexStats() {
   if (stats === null) return <p>Index stats are not available.</p>
   const chunks = Object.entries(stats.chunks ?? {})
   return (
-    <dl className="flex flex-wrap gap-x-5 gap-y-1">
+    <dl className="flex flex-wrap gap-x-4 gap-y-1">
       {stats.files != null && <Stat label="files">{stats.files.toLocaleString("en-US")}</Stat>}
       {chunks.length > 0 && (
         <Tooltip>
-          <TooltipTrigger asChild>
-            <div tabIndex={0} className="rounded-sm underline decoration-border decoration-dotted underline-offset-4">
-              <Stat label="chunks">{chunks.reduce((a, [, n]) => a + n, 0).toLocaleString("en-US")}</Stat>
-            </div>
+          <TooltipTrigger render={<div tabIndex={0} className="underline decoration-line-strong decoration-dotted underline-offset-4" />}>
+            <Stat label="chunks">{chunks.reduce((a, [, n]) => a + n, 0).toLocaleString("en-US")}</Stat>
           </TooltipTrigger>
           <TooltipContent>{chunks.map(([k, n]) => `${n} ${k}`).join(", ")}</TooltipContent>
         </Tooltip>
@@ -66,9 +65,24 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
   )
 }
 
+/** Code keeps a line-number gutter; notes and sessions read as prose. */
+function Snippet({ text, line, code }: { text: string; line: number; code: boolean }) {
+  return (
+    <pre tabIndex={-1} className={cn("max-h-32 overflow-auto border-t border-line bg-background py-2 text-xs leading-6 text-muted-foreground", !code && "px-3 font-sans text-sm break-words whitespace-pre-wrap [font-stretch:100%]")}>
+      {code
+        ? text.replace(/\n$/, "").split("\n").map((row, i) => (
+            <span key={i} className="flex">
+              <span aria-hidden="true" className="w-12 shrink-0 pr-3 text-right text-faint select-none">{line + i}</span>
+              <span className="min-w-0 pr-3 break-words whitespace-pre-wrap">{row}</span>
+            </span>
+          ))
+        : text}
+    </pre>
+  )
+}
+
 function Result({ hit, onLink }: { hit: Hit; onLink: (link: string) => void }) {
   const kind = toKind(hit.kind)
-  const Icon = ICONS[kind]
   const where = `${hit.path}:${hit.line}`
   const [copied, setCopied] = useState<string>()
   const copy = async () => {
@@ -76,53 +90,46 @@ function Result({ hit, onLink }: { hit: Hit; onLink: (link: string) => void }) {
     setTimeout(() => setCopied(undefined), 1400)
   }
   return (
-    <Card
-      role="article"
+    <article
       tabIndex={0}
       data-result
-     
       aria-label={`${kind} result, ${where}`}
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target === e.currentTarget) copy()
       }}
-      className="relative gap-2 overflow-hidden rounded-lg py-4 pr-4 pl-5 shadow-none transition-colors hover:border-(--k)/50 focus-visible:border-(--k) sm:pl-6"
+      className="group/hit border border-l-2 border-line border-l-(--k) bg-surface focus-visible:border-(--k) focus-visible:bg-surface-2"
       style={{ "--k": KIND_COLOR[kind] } as React.CSSProperties}
     >
-      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-(--k)" />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Badge variant="outline" className="border-(--k)/50 bg-(--k)/10 text-(--k)">
-          <Icon aria-hidden="true" />
+      <div className="flex items-start gap-3 px-3 py-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+          <Tooltip>
+            <TooltipTrigger render={<button type="button" onClick={copy} className="flex min-w-0 items-center gap-2 py-0.5 text-left font-mono text-xs text-(--k) hover:underline" />}>
+              {/* allow a wrap after each slash before breaking inside a name */}
+              <span className="min-w-0 [overflow-wrap:anywhere]">{where.split("/").flatMap((part, i) => (i ? ["/", <wbr key={i} />, part] : [part]))}</span>
+              {copied === "Copied" ? <Check className="size-3.5 shrink-0" /> : <Copy className="size-3.5 shrink-0 opacity-55" />}
+            </TooltipTrigger>
+            <TooltipContent>Copy path</TooltipContent>
+          </Tooltip>
+          <span aria-live="polite" className={cn("font-mono text-2xs", copied === "Copy failed" ? "text-danger" : "text-foreground")}>{copied}</span>
+        </div>
+        <Badge variant={BADGE[kind]} className="mt-0.5">
+          <span aria-hidden="true" className={cn("size-1.5 border border-current", kind !== "session" && "bg-current")} />
           {kind}
         </Badge>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button type="button" onClick={copy} className="group flex min-w-0 items-center gap-1.5 rounded-sm text-left font-mono text-xs break-all text-muted-foreground hover:text-foreground">
-              {where}
-              {copied === "Copied" ? <Check className="size-3.5 shrink-0 text-cyan" /> : <Copy className="size-3.5 shrink-0 opacity-50 group-hover:opacity-100" />}
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>Copy path</TooltipContent>
-        </Tooltip>
-        <span aria-live="polite" className={cn("text-xs", copied === "Copy failed" ? "text-destructive" : "text-cyan")}>{copied}</span>
       </div>
-      {hit.heading && hit.heading !== hit.path && <h3 className="text-base leading-snug font-semibold break-words">{hit.heading}</h3>}
-      {hit.snippet && (
-        <pre tabIndex={-1} className={cn("max-h-28 overflow-auto break-words whitespace-pre-wrap text-muted-foreground", kind === "code" ? "font-mono text-xs leading-6" : "font-sans text-sm leading-6 [font-stretch:100%]")}>
-          {hit.snippet}
-        </pre>
-      )}
+      {hit.heading && hit.heading !== hit.path && <h3 className="px-3 pb-2 text-base leading-snug font-semibold break-words">{hit.heading}</h3>}
+      {hit.snippet && <Snippet text={hit.snippet} line={hit.line} code={kind === "code"} />}
       {!!hit.links?.length && (
-        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <Link2 className="size-3.5" aria-hidden="true" />
-          <span className="sr-only">Linked files</span>
+        <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2 font-mono text-2xs text-muted-foreground">
+          <span>Linked files</span>
           {hit.links.map((link, i) => (
-            <Button key={i} variant="outline" size="xs" className="h-auto min-h-6 rounded-full py-0.5 font-mono whitespace-normal break-all" onClick={() => onLink(String(link))}>
+            <Button key={i} variant="outline" size="sm" className="h-auto min-h-6 py-0.5 font-medium whitespace-normal break-all" onClick={() => onLink(String(link))}>
               {String(link)}
             </Button>
           ))}
         </div>
       )}
-    </Card>
+    </article>
   )
 }
 
@@ -144,7 +151,7 @@ export function Recall({ inputRef }: { inputRef: React.RefObject<HTMLInputElemen
     if (!term) return setState({ phase: "idle", hits: [], q: "" })
     setState((s) => ({ ...s, phase: "loading", error: undefined }))
     try {
-      const hits = await api<Hit[]>("/api/recall?k=8&q=" + encodeURIComponent(term))
+      const hits = await api<Hit[]>(`/api/recall?k=${LIMIT}&q=` + encodeURIComponent(term))
       if (mine === latest.current) setState({ phase: "done", hits, q: term })
     } catch (e) {
       if (mine === latest.current) setState({ phase: "done", hits: [], error: (e as Error).message, q: term })
@@ -194,10 +201,12 @@ export function Recall({ inputRef }: { inputRef: React.RefObject<HTMLInputElemen
   return (
     <div onKeyDown={onKeyDown}>
       <h1 className="title">Find it without re-reading it.</h1>
-      <div className="beam mt-7">
-        <div className="relative flex items-center rounded-[12.5px] bg-card">
-          <Search className="pointer-events-none absolute left-4 size-5 text-muted-foreground" aria-hidden="true" />
-          <Input
+
+      {/* One instrument: the prompt on top, a channel per source underneath. */}
+      <div className="mt-6 border border-line-strong bg-surface has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-accent">
+        <div className="relative flex items-center bg-background">
+          <span aria-hidden="true" className="pointer-events-none absolute left-4 font-mono text-lg font-bold text-accent">❯</span>
+          <input
             ref={inputRef}
             id="q"
             type="search"
@@ -209,47 +218,43 @@ export function Recall({ inputRef }: { inputRef: React.RefObject<HTMLInputElemen
             spellCheck={false}
             value={q}
             onChange={(e) => type(e.target.value)}
-            className="h-14 rounded-[12.5px] border-0 bg-transparent pr-12 pl-12 text-lg shadow-none focus-visible:ring-0 focus-visible:outline-none md:text-lg dark:bg-transparent [&::-webkit-search-cancel-button]:hidden"
+            className="h-16 w-full min-w-0 bg-transparent pr-16 pl-11 font-mono text-base text-foreground caret-accent outline-none placeholder:text-muted-foreground focus-visible:outline-none sm:text-xl [&::-webkit-search-cancel-button]:hidden"
           />
-          <kbd className="pointer-events-none absolute right-4 rounded border px-2 py-0.5 text-xs text-muted-foreground">{q ? "esc" : "/"}</kbd>
+          <Kbd className="absolute right-4">{q ? "esc" : "/"}</Kbd>
+        </div>
+        <div className="grid grid-cols-3 border-t border-line" role="group" aria-label="Filter results by source">
+          {KINDS.map((k, i) => {
+            const on = only === k
+            return (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={on}
+                disabled={!counts[i]}
+                onClick={() => setOnly(on ? undefined : k)}
+                style={{ "--k": KIND_COLOR[k] } as React.CSSProperties}
+                className={cn("flex min-w-0 flex-col gap-2 border-b-2 border-l border-line border-b-transparent px-2.5 py-2.5 text-left font-mono first:border-l-0 focus-visible:-outline-offset-2 sm:px-4", counts[i] > 0 && "hover:bg-surface-2", on && "border-b-(--k) bg-surface-2")}
+              >
+                <span className="flex w-full items-center gap-2 text-2xs sm:text-xs">
+                  <Led hollow={k === "session"} className={cn(!counts[i] && !loading && "opacity-45", loading && "animate-led")} />
+                  <span className="truncate text-foreground">{PORT_NAME[k]}</span>
+                  {phase !== "idle" && <span className="ml-auto font-bold text-(--k)">{counts[i]}</span>}
+                </span>
+                <TickBar value={counts[i]} max={LIMIT} segments={LIMIT} color="var(--k)" busy={loading} />
+              </button>
+            )
+          })}
         </div>
       </div>
 
-      <Wires className="block h-10 w-full" live={counts.map((n) => !loading && n > 0)} busy={loading} />
-      <div className="grid grid-cols-3 gap-2 sm:gap-3" role="group" aria-label="Filter results by source">
-        {KINDS.map((k, i) => {
-          const Icon = ICONS[k]
-          const on = only === k
-          return (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={on}
-              disabled={!counts[i]}
-              onClick={() => setOnly(on ? undefined : k)}
-              style={{ "--k": KIND_COLOR[k] } as React.CSSProperties}
-              className={cn(
-                "flex min-w-0 items-center justify-center gap-2 rounded-full border bg-card px-2 py-2 text-sm text-muted-foreground transition-colors",
-                counts[i] > 0 && "border-(--k)/60 text-foreground hover:bg-(--k)/10",
-                on && "border-(--k) bg-(--k)/20",
-              )}
-            >
-              <Icon className="size-4 shrink-0 text-(--k) max-sm:hidden" aria-hidden="true" />
-              <span className="truncate">{PORT_NAME[k]}</span>
-              {phase !== "idle" && <span className="font-mono text-xs text-(--k)">{counts[i]}</span>}
-            </button>
-          )
-        })}
-      </div>
-
-      <div className="mt-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-xs text-muted-foreground">
+      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 font-mono text-2xs text-muted-foreground">
         <IndexStats />
         <p role="status" aria-live="polite" className="text-foreground">{status}</p>
       </div>
 
       {error && (
-        <div role="alert" className="mt-6 flex gap-3 rounded-lg border border-destructive/50 bg-destructive/10 p-4">
-          <TriangleAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
+        <div role="alert" className="mt-6 flex gap-3 border border-danger bg-surface p-4">
+          <TriangleAlert className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden="true" />
           <div className="min-w-0">
             <p className="font-semibold">The index is not available.</p>
             <p className="mt-1 font-mono text-xs leading-5 break-words text-muted-foreground">{error}</p>
@@ -263,23 +268,28 @@ export function Recall({ inputRef }: { inputRef: React.RefObject<HTMLInputElemen
           <p className="max-w-[52ch] text-base leading-7 text-muted-foreground">
             Recall searches this project's notes, past sessions and code, so you find things without re-reading files.
           </p>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-sm text-muted-foreground">Try</span>
+          <p className="mt-6 font-mono text-xs text-muted-foreground">Try</p>
+          <ul className="mt-2 max-w-md border-y border-line">
             {EXAMPLES.map((x) => (
-              <Button key={x} variant="outline" size="sm" className="rounded-full font-mono text-xs" onClick={() => run(x)}>{x}</Button>
+              <li key={x} className="border-b border-line last:border-b-0">
+                <button type="button" onClick={() => run(x)} className="group flex w-full items-center gap-3 px-1 py-2.5 text-left font-mono text-sm hover:bg-surface-2">
+                  <span aria-hidden="true" className="text-accent">❯</span>
+                  {x}
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       )}
 
       {loading && !hits.length && (
-        <div className="mt-4 space-y-3" aria-hidden="true">
+        <div className="mt-4 space-y-2" aria-hidden="true">
           <Skeleton className="h-28" />
           <Skeleton className="h-28" />
         </div>
       )}
 
-      <div ref={list} className={cn("mt-4 space-y-3 transition-opacity", loading && "opacity-60")}>
+      <div ref={list} className={cn("mt-4 space-y-2 transition-opacity", loading && "opacity-60")}>
         {shown.map((hit, i) => (
           <m.div key={`${state.q}-${hit.path}:${hit.line}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03, duration: 0.2 }}>
             <Result hit={hit} onLink={run} />
@@ -287,8 +297,10 @@ export function Recall({ inputRef }: { inputRef: React.RefObject<HTMLInputElemen
         ))}
       </div>
       {shown.length > 0 && (
-        <p className="mt-4 text-xs text-muted-foreground max-sm:hidden">
-          <kbd>↑</kbd> <kbd>↓</kbd> move between results, <kbd>Enter</kbd> copies the path, <kbd>Esc</kbd> clears.
+        <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-2xs text-muted-foreground max-sm:hidden">
+          <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> move between results</span>
+          <span><Kbd>Enter</Kbd> copies the path</span>
+          <span><Kbd>Esc</Kbd> clears</span>
         </p>
       )}
     </div>
