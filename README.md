@@ -100,6 +100,12 @@ A few more measured numbers.
 | Chooser skill | About 1,650 tokens, loaded only when a task needs it |
 | Recall index for this repo | 414 KB for 75 files |
 | Console | One file, zero outside requests |
+| Project brief at session start | About 240 tokens, 75 ms |
+| Refresh after a commit or merge | 65 ms, in the background |
+| Full index of this repo | 100 ms for 147 files |
+| Hook on each shell command | 18 ms |
+
+The last four come from `python3 scripts/bench.py --state`.
 
 What this does not prove. No model runs in the benchmark, so it measures context size and speed, not answer quality or your bill. Tokens are estimated at four characters each. Savings from model routing depend on your own mix of work, so there is no number for that here.
 
@@ -110,11 +116,20 @@ What this does not prove. No model runs in the benchmark, so it measures context
 | `skill-chooser` | One turn to route. Task card, three skills at most, cheapest capable model. |
 | `scout` and `builder` | A Haiku finder and a Sonnet implementer. |
 | `recall` | Local search over notes, sessions and code. Ask it before you grep. |
+| Project state | A short brief of the repo at session start. It refreshes itself after a commit, merge, pull or push. |
+| `gc` | Cleans the index, sums up old session logs and lists duplicate notes and dead links. It asks before it touches your files. |
+| Bundled skills | The 18 skills I use daily, so you do not need other plugins for the core flow. Credits are in [skills/THIRD_PARTY_NOTICES.md](skills/THIRD_PARTY_NOTICES.md). |
 | `audit` | Shows which of your settings waste tokens. Nothing leaves your machine. |
 | `console` | A local GUI for recall, usage and the stack. |
 | Prompt hook | Reminds Claude to route real tasks. Stays quiet on "ok" and "ship it". |
 | Fix agent | Sentry alert in, pull request out. Setup is in [persistent/sentry-agent](persistent/sentry-agent/README.md). |
 | `amanu` and `amanu-watcher` | The ticket lanes. See the [guide](docs/GUIDE.md). |
+
+### Project state
+
+Every session starts with a brief of what the repo holds. Layout, stack, recent commits, the files that change most and the latest notes. It is built from the index with no model call and capped at 1,500 characters.
+
+It only writes inside `.amanu/` and adds one line to your local git exclude file. Your project files, your `.gitignore` and your git hooks are left alone. Set `AMANU_NO_STATE=1` to turn it off.
 
 ### Recall
 

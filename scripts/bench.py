@@ -4,6 +4,7 @@
   python3 scripts/bench.py                 # this repo, built-in questions
   python3 scripts/bench.py --root ~/proj "where is auth" "retry policy"
   python3 scripts/bench.py --markdown      # table for a README
+  python3 scripts/bench.py --state         # cost of the project state brief and its hooks
 
 For each question it measures three ways an agent could find the answer:
   recall      one recall query, output capped at 1,200 chars
@@ -16,16 +17,20 @@ It does not run a model, so it says nothing about answer quality beyond the
 "found" column, which checks that the expected file is in recall's top five.
 """
 import argparse
+import json
+import os
 import re
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "amanu"))
 import recall  # noqa: E402
+import state  # noqa: E402
 
 # question -> file a correct answer must cite (this repo only)
 DEFAULT = {
@@ -89,13 +94,66 @@ def tok(chars):
     return round(chars / 4)
 
 
+def state_rows(root):
+    """Timed in a throwaway clone, so the real project and its index are not touched."""
+    env = {k: v for k, v in os.environ.items() if k not in ("AMANU_NO_STATE", "CLAUDE_PROJECT_DIR")}
+    hooks = Path(__file__).resolve().parent.parent / "hooks"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        clone = Path(d).resolve() / "clone"
+        subprocess.run(["git", "clone", "-q", "--local", str(root), str(clone)], check=True)
+        tracked = [p for p in state._git(clone, "ls-files", "-z").split("\0") if p]
+
+        def refresh_ms():
+            t0 = time.perf_counter()
+            if not state.refresh(clone):
+                sys.exit("state refresh was skipped (see the guards in amanu/state.py)")
+            return (time.perf_counter() - t0) * 1000
+
+        def hook_ms(name, stdin=""):
+            times = []
+            for _ in range(5):
+                t0 = time.perf_counter()
+                subprocess.run([sys.executable, str(hooks / name)], input=stdin, text=True, cwd=clone,
+                               env={**env, "CLAUDE_PROJECT_DIR": str(clone)}, capture_output=True, check=True)
+                times.append((time.perf_counter() - t0) * 1000)
+            return statistics.median(times)
+
+        cold = refresh_ms()
+        touched = next((p for p in tracked if recall._kind(p) and (clone / p).is_file()), None)
+        if touched:
+            os.utime(clone / touched)
+        warm = refresh_ms()
+        size = len((clone / ".amanu" / "STATE.md").read_text(encoding="utf-8"))
+        brief = hook_ms("state-brief.py")
+        git_cmd = hook_ms("state-refresh.py", json.dumps({"tool_input": {"command": "git commit -m x"}}))
+        other = hook_ms("state-refresh.py", json.dumps({"tool_input": {"command": "ls -la"}}))
+        time.sleep(1)  # let the detached refreshes finish before the clone is removed
+    return [("tracked files", str(len(tracked))),
+            ("cold refresh (full index)", f"{cold:.0f} ms"),
+            ("refresh after one file changed", f"{warm:.0f} ms"),
+            ("STATE.md size", f"{size} chars, about {tok(size)} tokens"),
+            ("state-brief.py, brief fresh", f"{brief:.0f} ms"),
+            ("state-refresh.py, git command", f"{git_cmd:.0f} ms"),
+            ("state-refresh.py, other command", f"{other:.0f} ms")]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("questions", nargs="*")
     ap.add_argument("--root", default=".")
     ap.add_argument("--markdown", action="store_true")
+    ap.add_argument("--state", action="store_true")
     a = ap.parse_args()
     root = Path(a.root).expanduser().resolve()
+    if a.state:
+        rows = [("measure", "value"), *state_rows(root)]
+        w0, w1 = (max(len(r[i]) for r in rows) for i in (0, 1))
+        for i, (name, value) in enumerate(rows):
+            line = f"{name.ljust(w0)} {'|' if a.markdown else ' '} {value.ljust(w1)}"
+            print(f"| {line} |" if a.markdown else line)
+            if a.markdown and i == 0:
+                print(f"|{'-' * (w0 + 2)}|{'-' * (w1 + 2)}|")
+        return
     questions = {q: None for q in a.questions} or DEFAULT
     rows = run(root, questions)
 
