@@ -1,6 +1,6 @@
 {
   "name": "amanu-intelligence",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Lean routing layer for Claude Code. One turn to sharpen the prompt, pick at most 3 skills, send work to the cheapest capable model, and keep context small.",
   "author": {
     "name": "Amanuel"
