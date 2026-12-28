@@ -16,6 +16,6 @@ for _ in 1 2; do
   gain=$(awk -v g="$gain" -v i="$(lufs out/master.wav)" 'BEGIN {print g - 16 - i}')
 done
 # The default AAC coder put a full-scale spike on a card snap; the fast one does not.
-ffmpeg -y -loglevel error -i "$PICTURE" -i out/master.wav -map 0:v -map 1:a -c:v copy -c:a aac -aac_coder fast -b:a 192k -ac 2 -t 70 -movflags +faststart out/final.mp4
+ffmpeg -y -loglevel error -i "$PICTURE" -i out/master.wav -map 0:v -map 1:a -c:v copy -c:a aac -aac_coder fast -b:a 192k -ac 2 -t 72 -movflags +faststart out/final.mp4
 mv out/final.mp4 ../assets/launch.mp4
 ffmpeg -hide_banner -i ../assets/launch.mp4 -af ebur128=peak=true -f null - 2>&1 | grep -E "^ +(I|LRA|Peak):"

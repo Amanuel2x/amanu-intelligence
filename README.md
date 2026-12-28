@@ -1,7 +1,7 @@
 <!-- amanu-ascii-logo -->
 <p align="center">
-  <a href="assets/launch.mp4"><img src="assets/launch.gif" width="720" alt="A prompt becomes a task card, then routes down three wires to a scout, a builder, or the main thread."></a><br>
-  <sub><a href="assets/launch.mp4">Watch the 70 second launch film</a></sub>
+  <a href="assets/launch.mp4"><img src="assets/launch.gif" width="720" alt="A question goes to recall and the answer comes back in 29 times less context than grep and read."></a><br>
+  <sub><a href="assets/launch.mp4">Watch the 72 second launch film</a></sub>
 </p>
 
 <h1 align="center">Amanu Intelligence</h1>
@@ -12,9 +12,9 @@
 
 <p align="center">
   <a href="https://github.com/Amanuel2x/amanu-intelligence/actions/workflows/ci.yml"><img src="https://github.com/Amanuel2x/amanu-intelligence/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/license-MIT-5eead4?style=flat-square&labelColor=0b1020" alt="MIT License">
-  <img src="https://img.shields.io/badge/built%20for-Claude%20Code-a78bfa?style=flat-square&labelColor=0b1020" alt="Built for Claude Code">
-  <img src="https://img.shields.io/badge/python-3.10%2B-fbbf24?style=flat-square&labelColor=0b1020&logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/license-MIT-f0a63a?style=flat-square&labelColor=141414" alt="MIT License">
+  <img src="https://img.shields.io/badge/built%20for-Claude%20Code-8aa4c8?style=flat-square&labelColor=141414" alt="Built for Claude Code">
+  <img src="https://img.shields.io/badge/python-3.10%2B-f0a63a?style=flat-square&labelColor=141414&logo=python&logoColor=white" alt="Python 3.10+">
 </p>
 
 <p align="center">
@@ -29,6 +29,14 @@
 
 ---
 
+## What's new in 1.0
+
+- The console has a neutral theme.
+- Project state updates itself.
+- A garbage collector cleans up.
+- 18 skills come bundled.
+- Project state writes stay inside `.amanu/`.
+
 ## Install
 
 ```bash
@@ -39,7 +47,7 @@ claude plugin marketplace add Amanuel2x/amanu-intelligence
 claude plugin install amanu-intelligence@amanu-intelligence
 ```
 
-Want the whole stack? Clone the repo and run one script. Add `--full` for every plugin, or `--dry-run` to see what it would do first.
+Prefer a script? Clone the repo and run it. It adds frontend-design too. Add `--full` for the optional extras, or `--dry-run` to see what it would do first.
 
 ```bash
 git clone https://github.com/Amanuel2x/amanu-intelligence && bash amanu-intelligence/setup.sh
@@ -162,13 +170,13 @@ Powered by Amanu Intelligence inside Claude Code
 | Plugin | Profile | What it adds | License |
 |---|---|---|---|
 | amanu-intelligence | core | Everything above | MIT |
-| [ponytail](https://github.com/Amanuel2x/ponytail) | core | Smallest working diff | MIT |
 | frontend-design | core | Design direction for UI work | Apache-2.0 |
-| [ecc](https://github.com/Amanuel2x/ECC) | full | Planning, TDD, review agents | MIT |
-| [ruflo](https://github.com/Amanuel2x/ruflo) | full | Cost tracking | MIT |
-| vercel | full | Vercel platform skills | Apache-2.0 |
+| [ecc](https://github.com/Amanuel2x/ECC) | optional | More skills and review agents | MIT |
+| [ponytail](https://github.com/Amanuel2x/ponytail) | optional | The full ponytail plugin | MIT |
+| [ruflo](https://github.com/Amanuel2x/ruflo) | optional | Cost tracking | MIT |
+| vercel | optional | Vercel platform skills | Apache-2.0 |
 
-Everything written here is MIT. The MIT plugins install from forks under this account, so you get the versions tested here. The two Apache-2.0 plugins come from the official marketplace and keep their own license. Set `AMANU_OWNER` to install from your own forks.
+The core flow needs only this plugin, because its 18 skills ship inside it. Everything written here is MIT. The MIT plugins install from forks under this account, so you get the versions tested here. The two Apache-2.0 plugins come from the official marketplace and keep their own license. Set `AMANU_OWNER` to install from your own forks.
 
 ## Ticket lanes
 

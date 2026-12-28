@@ -23,16 +23,17 @@ const TIERS = [
 
 const PLUGINS = [
   ["amanu-intelligence", "core", "MIT", "this repo"],
-  ["ponytail", "core", "MIT"],
+  ["bundled skills · 18", "core", "MIT", "inside amanu-intelligence"],
   ["frontend-design", "core", "Apache-2.0"],
-  ["ecc", "full", "MIT"],
-  ["ruflo-core + ruflo-cost-tracker", "full", "MIT"],
-  ["vercel", "full", "Apache-2.0"],
+  ["ecc", "optional", "MIT"],
+  ["ponytail", "optional", "MIT"],
+  ["ruflo-core + ruflo-cost-tracker", "optional", "MIT"],
+  ["vercel", "optional", "Apache-2.0"],
 ]
 
 const INSTALL = [
-  ["bash setup.sh", "Core plugins"],
-  ["bash setup.sh --full", "Core and full plugins"],
+  ["bash setup.sh", "Core"],
+  ["bash setup.sh --full", "Core and optional extras"],
 ]
 
 export function Stack() {
@@ -77,7 +78,7 @@ export function Stack() {
         </ul>
       </div>
 
-      <Pane title="Plugins" meta="6 entries" className="mt-10">
+      <Pane title="Plugins" meta={`${PLUGINS.length} entries`} className="mt-10">
         <Table>
           <TableHeader>
             <TableRow>

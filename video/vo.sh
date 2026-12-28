@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates the seven voice-over lines in public/vo/ with Kokoro-82M, on this machine.
+# Regenerates the eight voice-over lines in public/vo/ with Kokoro-82M, on this machine.
 # Needs: python3.12 -m venv .venv && .venv/bin/pip install kokoro-onnx==0.7.0 soundfile
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -22,30 +22,30 @@ from kokoro_onnx import Kokoro
 
 VOICE, SPEED = "am_michael", 0.9
 # A list is several phrases with a pause between them: [text, seconds, text, ...].
-# "MIT" comes out of the phonemizer as the three letters (em-eye-tee), said in one breath.
+# "M. I. T." is spelled out so it is read as three letters.
 # "ah-MAH-noo" is written straight in phonemes, so espeak never guesses at it.
 AMANU = "ɑmˈɑnu"
 LINES = {
-    "1-introducing": ["Introducing @ Intelligence."],
-    "2-route": ["One turn to route."],
-    "3-recall": ["Find it without re-reading it."],
-    "4-turn": ["That's development.", None, "Now, maintenance."],
-    "5-pull-request": ["You wake up to a pull request."],
-    "6-loop": ["Development and maintenance.", None, "One loop."],
-    "7-yours": ["Free, MIT licensed, yours."],  # commas: full stops leave pauses that overrun the scene
+    "1-over": ["Every session, your agent starts over."],
+    "2-title": ["@ Intelligence.", None, "One point oh."],
+    "3-knows": ["It already knows your project."],
+    "4-ask": ["Ask.", None, "Don't grep."],
+    "5-routes": ["One prompt.", None, "Three routes."],
+    "6-cleans": ["It cleans up after itself."],
+    "7-loop": ["Development and maintenance.", None, "One loop."],
+    "8-yours": ["Free. M. I. T. licensed. Yours."],
 }
 # Seconds from the start of a line to the start of each later phrase: it lands with its on-screen copy.
-STARTS = {"4-turn": [58 / 30], "6-loop": [71 / 30]}
-FASTER = {"6-loop": 1.0, "7-yours": 1.05}  # tight beats
+STARTS = {"2-title": [57 / 30], "4-ask": [27 / 30], "5-routes": [120 / 30], "7-loop": [75 / 30]}
 
 k = Kokoro(f"{sys.argv[1]}/kokoro-v1.0.onnx", f"{sys.argv[1]}/voices-v1.0.bin")
 
-def say(text, speed):
+def say(text):
     ph = k.tokenizer.phonemize(text.replace("@", "Amanu"), "en-us")
     if "@" in text:
         a, b = (k.tokenizer.phonemize(t.strip(), "en-us").strip() for t in text.split("@"))
-        ph = f"{a} {AMANU} {b}"
-    y, sr = k.create(ph, voice=VOICE, speed=speed, is_phonemes=True)
+        ph = f"{a} {AMANU} {b}".strip()
+    y, sr = k.create(ph, voice=VOICE, speed=SPEED, is_phonemes=True)
     y = soxr.resample(np.asarray(y, dtype=np.float64), sr, 48000)
     loud = np.flatnonzero(np.abs(y) > 0.01 * np.abs(y).max())
     y = y[max(0, loud[0] - 480): loud[-1] + 4800]
@@ -53,7 +53,7 @@ def say(text, speed):
     return y, ph
 
 for name, parts in LINES.items():
-    takes = [say(t, FASTER.get(name, SPEED)) for t in parts if t]
+    takes = [say(t) for t in parts if t]
     at = [0] + [round(s * 48000) for s in STARTS.get(name, [])]
     for (y, ph), a, b in zip(takes, at, at[1:]):
         assert a + len(y) < b, f"{name}: phrase runs into the next ({a + len(y)} > {b})"

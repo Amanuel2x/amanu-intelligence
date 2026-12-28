@@ -43,7 +43,9 @@ export function Usage({ active }: { active: boolean }) {
 
   const prompts = data?.prompts ?? 0
   // Noon, so the ISO date is not read as UTC midnight and shown a day early.
-  const through = data?.history_through ? new Date(data.history_through + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : undefined
+  const newest = data?.history_through ? new Date(data.history_through + "T12:00") : undefined
+  // Only worth saying when the newest prompt is old; a day or two of quiet is normal.
+  const through = newest && new Date().setHours(12, 0, 0, 0) - newest.getTime() > 3 * 86_400_000 ? newest.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : undefined
   const share = (n = 0) => (prompts ? (100 * n) / prompts : 0)
   const installed = data?.skills_installed ?? 0
   const used = data?.skills_used_60d ?? 0

@@ -1,0 +1,23 @@
+# Changelog
+
+## 1.0.0
+
+- `audit` now counts prompts from session transcripts as well as `history.jsonl`, so desktop app sessions show up. A prompt found in both counts once. It honours `CLAUDE_CONFIG_DIR`.
+- The console mentions where history ends only when the newest prompt is more than 3 days old.
+- `setup.sh` installs this plugin and frontend-design. `ecc` and `ponytail` moved to `--full` as optional extras, because the skills the core flow needs ship inside the plugin.
+- New neutral colours for the banner and the README badges.
+- Console fixes for small text size and button border contrast.
+
+## 0.4.0
+
+- The console moved to a dark neutral theme with vetted community components.
+- Project state gives each session a brief of the repo and refreshes itself.
+- A garbage collector for the index, session logs and notes.
+- The skills are bundled with the plugin.
+
+## 0.3.0
+
+- First run tunes an existing setup, and the console opens in the desktop side panel.
+- The console was redesigned on shadcn/ui and builds to one file.
+- Added the launch film.
+- Added a benchmark you can run yourself, and moved the reference docs to a guide.

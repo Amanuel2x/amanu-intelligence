@@ -8,8 +8,8 @@ Set up Amanu Intelligence for me and tune my Claude Code setup. Work through the
 1. Clone https://github.com/Amanuel2x/amanu-intelligence into a temp folder. Read setup.sh in full before running anything and tell me in two lines what it will do.
 
 2. Run `bash setup.sh --dry-run` and show me the output. Then ask me one question: core or full.
-   - core installs amanu-intelligence, ponytail and frontend-design.
-   - full adds ecc, vercel, ruflo-core and ruflo-cost-tracker.
+   - core installs amanu-intelligence, with its 18 bundled skills, and frontend-design.
+   - full adds the optional extras ecc, ponytail, vercel, ruflo-core and ruflo-cost-tracker.
    Run setup.sh with my choice.
 
 3. Run `python3 scripts/audit.py` from the clone. It only reads local files and prints counts. From its output, list at most five changes, biggest token saving first, using these rules.

@@ -18,7 +18,7 @@ make() {
 
 # beds
 make air.m4a "a breathy airy pad" --pitch D4 --dur 70 --bright -0.4 --seed 1
-make day.m4a "a warm music bed in D major" --voice felt_piano --pitch D3 --dur 24.7 --no-loop --energy -0.5 --motion -0.557 --seed 3
+make day.m4a "a warm music bed in D major" --voice felt_piano --pitch D3 --dur 43.25 --no-loop --energy -0.5 --motion -0.557 --seed 3
 make loop.m4a "a warm music bed in D major" --voice felt_piano --pitch D3 --dur 21.6 --no-loop --energy -0.5 --motion -0.557 --seed 3
 make night.m4a "a dark low drone" --pitch D3 --dur 14 --bright -0.3
 

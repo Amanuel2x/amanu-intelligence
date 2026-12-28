@@ -1,24 +1,29 @@
-# Launch film script
+# Launch film script, 1.0
 
-70 s, 1920×1080, 30 fps. The copy carries the story with the sound off. The soundtrack and the seven spoken lines are in [SOUND.md](SOUND.md).
+72 s, 1920×1080, 30 fps. The copy carries the story with the sound off. The soundtrack and the eight spoken lines are in [SOUND.md](SOUND.md).
 
 | # | Beat | Time | On-screen copy | What animates |
 |---|---|---|---|---|
-| 1 | Cold open | 0:00–0:06.5 | `fix the login its broken again and make sure it works this time` / You know what you meant. / Your agent has to guess. | A lone cursor blinks. A messy prompt types itself, then dims under the two lines. |
-| 2 | Reveal | 0:06.5–0:10.5 | Introducing / **Amanu Intelligence** / New. Free. Built for Claude Code. | Wordmark comes into focus, gradient sweeps through it. |
-| 3a | Plan | 0:10.5–0:16.7 | A messy prompt in. A clear plan out. | The prompt opens into a five-line task card (Goal, Done when, Scope, Size, Assume). |
-| 3b | Route | 0:16.7–0:23 | The right model for every step. / scout, builder, main thread / One turn to route. Three skills max. Cheapest capable model. | The card slides left. Three coloured wires draw out of it and carry pulses to the three places work runs. |
-| 4 | Recall | 0:23–0:30 | Your agent asks recall first. / `where do we claim the daily cap` / Find it without re-reading it. / Notes, sessions and code. About 50 ms on our own repo. | The question types. Three cited hits snap in. |
-| 5a | The turn | 0:30–0:34 | That's development. / Now, maintenance. | Night falls. The horizon glow sinks, stars come up. |
-| 5b | While you sleep | 0:34–0:45 | An error hits production. You're asleep. / You wake up to a pull request. / Fix: TypeError: cart.total is undefined / Never merges. Never deploys. You review. | The alert pulses red. A signal crosses worker and agent. The pull request grows to fill the stage. |
-| 6 | One loop | 0:45–0:51 | Development and maintenance. / One loop. | One continuous line draws both halves and closes. Light keeps running round it. |
-| 7 | Console | 0:51–0:58.5 | Meet the console. / Runs on your machine. Sends nothing anywhere. | Real captures tilt up from the dark: empty search, results, the stack. |
-| 8 | Audit | 0:58.5–1:02 | The audit reads how you use Claude Code. / Then shows which settings waste tokens. | Two lines, nothing else. |
-| 9 | One command | 1:02–1:06 | One command. / `bash setup.sh` / Free. MIT. Yours. | The command types itself. |
-| 10 | End card | 1:06–1:10 | Amanu Intelligence / github.com/Amanuel2x/amanu-intelligence / Star it if you ship something cool. | Settles and holds. |
+| 1 | Cold open | 0:00–0:06.5 | Monday, Tuesday, Wednesday / Every session, your agent starts over. | The same seven files are read three days in a row, then dim under the line. |
+| 2 | Title | 0:06.5–0:11 | **Amanu Intelligence** / **1.0** / Free. Built for Claude Code. | A hairline draws under the name and 1.0 lands below it. |
+| 3a | Project state | 0:11–0:16.6 | It already knows your project. / About 240 tokens. No model call. | The brief fills in, row by row. |
+| 3b | Refresh | 0:16.6–0:22 | You commit. It keeps up. / `git commit` / Refreshed in 65 ms, in the background. | The commit types itself and every row turns over. |
+| 4a | Recall | 0:22–0:26.7 | Ask. Don't grep. / `where do we claim the daily cap` | The question types. Three cited hits arrive. |
+| 4b | The number | 0:26.7–0:31 | 29× more context to grep and read. / 7,740 tokens / 266 tokens / Per lookup, measured on this repo. | Two bars draw, to scale. |
+| 5 | Routes | 0:31–0:40.5 | One prompt. Three routes. / scout, builder, main thread / The cheapest model that can do it. | The prompt opens into a five-line task card. The card steps back and three wires draw out of it. |
+| 6 | Garbage collector | 0:40.5–0:47 | It cleans up after itself. / `/amanu-intelligence:gc` / Duplicate notes, listed. Dead links, listed. Your files, asks first. / It only writes inside .amanu/ | Three months of session logs fold into three digests. |
+| 7 | Bundled skills | 0:47–0:50.5 | 18 skills included. | The names of all 18. |
+| 8 | Alert to pull request | 0:50.5–1:00 | An error hits production. You're asleep. / You wake up to a pull request. / Never merges. Never deploys. You review. | The alert crosses worker and agent. The pull request grows to fill the stage. |
+| 9 | One loop | 1:00–1:06 | Development and maintenance. / One loop. | One line draws development, then maintenance, and closes. |
+| 10 | End card | 1:06–1:12 | Amanu Intelligence / github.com/Amanuel2x/amanu-intelligence / Free. MIT licensed. Yours. | Settles and holds. |
+
+## Look
+
+The console's design system, from `console-src/design-tokens.json`. Neutral dark, amber for emphasis, steel second. Red appears once, on the production error. No gradients, glows, blur or rounded corners. Everything hangs from one left margin except the loop.
 
 ## What is real
 
-- Beat 4 uses the question, paths and line numbers recall returns on this repo.
-- Beat 7 uses unedited console captures. The Usage view is never shown because its numbers are private.
-- The login task card and the `cart.total` error are illustrations. The PR title follows the workflow's real format, `Fix: <Sentry title>`.
+- Beat 3 shows rows from the brief `amanu/state.py` writes for this repo at `1e89c12` and then at `58222f4`. Rows are picked and shortened to fit, and several commits lie between the two.
+- Beat 4 uses the question, paths and line numbers recall returns on this repo. The token counts come from `scripts/bench.py`, and 240 tokens and 65 ms from `scripts/bench.py --state`.
+- Beat 7 lists the 18 bundled skills by their folder names.
+- The files in the cold open, the login task card, the session log dates and the `cart.total` error are illustrations. The pull request title follows the workflow's real format, `Fix: <Sentry title>`.
