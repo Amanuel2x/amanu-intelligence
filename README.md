@@ -10,20 +10,24 @@
 
 <h1 align="center">Amanu Intelligence</h1>
 
-<p align="center"><em>Structure for your coding agents.</em></p>
+<p align="center"><em>Development and maintenance. One loop.</em></p>
 
-<p align="center"><b>A repository-agnostic hybrid dev loop.</b> Point it at any repo — it routes tickets into an <b>autonomous lane</b> (headless agents, one ticket → one PR) or a <b>human-in-the-loop lane</b> (research → your approval → gated build). Runs on <b>Claude Code</b> or <b>Cursor</b>, locally or in any <b>remote environment</b>.</p>
+<p align="center"><b>A repository-agnostic hybrid dev loop.</b> Point it at any repo and it routes tickets into an <b>autonomous lane</b> (headless agents, one ticket → one PR) or a <b>human-in-the-loop lane</b> (research → your approval → gated build). Runs on <b>Claude Code</b> or <b>Cursor</b>, locally or in any <b>remote environment</b>.</p>
 
 <p align="center">
   <a href="https://github.com/Amanuel2x/amanu-intelligence/actions/workflows/ci.yml"><img src="https://github.com/Amanuel2x/amanu-intelligence/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT License">
-  <img src="https://img.shields.io/badge/runtime-Claude%20Code%20%7C%20Cursor-8A63D2?style=flat-square" alt="Runtimes">
-  <img src="https://img.shields.io/badge/env-local%20%7C%20remote%20%7C%20CI-2ea44f?style=flat-square" alt="Environments">
-  <img src="https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+">
-  <img src="https://img.shields.io/badge/PRs-welcome-ff69b4?style=flat-square" alt="PRs welcome">
+  <img src="https://img.shields.io/badge/license-MIT-5eead4?style=flat-square&labelColor=0b1020" alt="MIT License">
+  <img src="https://img.shields.io/badge/runtime-Claude%20Code%20%7C%20Cursor-a78bfa?style=flat-square&labelColor=0b1020" alt="Runtimes">
+  <img src="https://img.shields.io/badge/env-local%20%7C%20remote%20%7C%20CI-5eead4?style=flat-square&labelColor=0b1020" alt="Environments">
+  <img src="https://img.shields.io/badge/python-3.10%2B-fbbf24?style=flat-square&labelColor=0b1020&logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/PRs-welcome-a78bfa?style=flat-square&labelColor=0b1020" alt="PRs welcome">
 </p>
 
 <p align="center">
+  <a href="#-claude-code-plugin">Plugin</a> ·
+  <a href="#-recall">Recall</a> ·
+  <a href="#-console">Console</a> ·
+  <a href="#-persistent-fix-agent">Fix agent</a> ·
   <a href="#-quickstart">Quickstart</a> ·
   <a href="#-the-modes">Modes</a> ·
   <a href="#-switching-runtimes-cursor--claude-code">Switch runtime</a> ·
@@ -132,6 +136,10 @@ The name after "inside" is whichever agent did the coding. To turn it off, set `
 ## ✦ Persistent fix agent
 
 An always-on agent that turns a production error into a pull request. A Sentry alert hits a small Cloudflare Worker, which starts a GitHub workflow that runs Claude on a read-only checkout and opens a PR for review. It never merges and never deploys. Setup is in [persistent/sentry-agent](persistent/sentry-agent/README.md).
+
+## ✦ Launch film
+
+[assets/launch.mp4](assets/launch.mp4) is a 70 second film made in code with [Remotion](https://www.remotion.dev). Its sound effects were rendered in code with [earshot](https://github.com/Leonxlnx/earshot), which is MIT licensed. The seven voice lines were made on a laptop with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an Apache-2.0 speech model. The project, the script, the cue sheet and the voice lines live in [video/](video/), so you can change a line and render it again. Remotion has its own license, so read it before you render at a company.
 
 ## ✦ What is Amanu Intelligence?
 

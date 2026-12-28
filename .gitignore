@@ -18,3 +18,4 @@ console-src/dist/
 # Launch film (video/)
 video/node_modules
 video/out
+video/.venv

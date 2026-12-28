@@ -1,6 +1,6 @@
 # Launch film script
 
-70 s, 1920×1080, 30 fps, silent. The copy carries the story.
+70 s, 1920×1080, 30 fps. The copy carries the story with the sound off. The soundtrack and the seven spoken lines are in [SOUND.md](SOUND.md).
 
 | # | Beat | Time | On-screen copy | What animates |
 |---|---|---|---|---|

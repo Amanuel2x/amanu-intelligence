@@ -1,6 +1,7 @@
 import React from "react";
 import { loadFont } from "@remotion/fonts";
 import { AbsoluteFill, Composition, Easing, Img, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { Sound } from "./Sound";
 import martian from "../node_modules/@fontsource-variable/martian-mono/files/martian-mono-latin-standard-normal.woff2";
 import schibsted from "../node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2";
 
@@ -406,6 +407,7 @@ const Film: React.FC = () => (
     ))}
     {/* fixed grain: hides banding in the dark gradients and costs almost no bitrate */}
     <AbsoluteFill style={{ backgroundImage: `url(${staticFile("grain.png")})`, opacity: 0.035, mixBlendMode: "overlay" }} />
+    <Sound />
   </AbsoluteFill>
 );
 
