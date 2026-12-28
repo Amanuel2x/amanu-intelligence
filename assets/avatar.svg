@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 17" width="320" height="340" role="img" shape-rendering="crispEdges">
+  <title>Amanuel as a blocky pixel character, smiling</title>
+  <style>
+    /* edit these to match you */
+    svg {
+      --skin: #a9714b;
+      --hair: #1c1412;
+      --shirt: #2dbfae;
+      --eye: #2b1d5c;
+    }
+    .skin { fill: var(--skin); }
+    .hair { fill: var(--hair); }
+    .shirt { fill: var(--shirt); }
+    .eye { fill: var(--eye); }
+    .white { fill: #f4f5fb; }
+    .mouth { fill: #5c2a24; }
+    .shade { fill: #000; opacity: 0.18; }
+    .bust { animation: bob 3.2s steps(1) infinite; }
+    .lid { opacity: 0; animation: blink 4.5s steps(1) infinite; }
+    @keyframes bob { 50% { transform: translateY(1px); } }
+    @keyframes blink { 0%, 100% { opacity: 0; } 92% { opacity: 1; } 96% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .bust, .lid { animation: none; } }
+  </style>
+  <g class="bust">
+    <!-- shoulders -->
+    <rect class="shirt" x="1" y="12" width="14" height="4"/>
+    <rect class="shade" x="3" y="13" width="1" height="3"/>
+    <rect class="shade" x="12" y="13" width="1" height="3"/>
+    <rect class="skin" x="6" y="12" width="4" height="1"/>
+    <!-- head -->
+    <rect class="skin" x="3" y="1" width="10" height="11"/>
+    <rect class="hair" x="3" y="1" width="10" height="3"/>
+    <rect class="hair" x="3" y="4" width="1" height="3"/>
+    <rect class="hair" x="12" y="4" width="1" height="3"/>
+    <rect class="hair" x="4" y="4" width="2" height="1"/>
+    <!-- eyes -->
+    <rect class="white" x="4" y="6" width="3" height="2"/>
+    <rect class="white" x="9" y="6" width="3" height="2"/>
+    <rect class="eye" x="5" y="6" width="2" height="2"/>
+    <rect class="eye" x="9" y="6" width="2" height="2"/>
+    <rect class="skin lid" x="4" y="6" width="3" height="2"/>
+    <rect class="skin lid" x="9" y="6" width="3" height="2"/>
+    <!-- nose, smile -->
+    <rect class="shade" x="7" y="8" width="2" height="1"/>
+    <rect class="mouth" x="5" y="9" width="1" height="1"/>
+    <rect class="mouth" x="10" y="9" width="1" height="1"/>
+    <rect class="mouth" x="6" y="10" width="4" height="1"/>
+  </g>
+</svg>

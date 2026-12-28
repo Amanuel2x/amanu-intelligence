@@ -48,6 +48,8 @@ claude plugin install amanu-intelligence@amanu-intelligence
 | `scout` and `builder` agents | A Haiku finder and a Sonnet implementer, so the main model only does the thinking. |
 | Prompt hook | Reminds Claude to route real tasks. Stays silent on "ok", "yes", and "ship it". |
 | `audit` skill | Reads your local usage and shows which settings waste tokens. Nothing leaves your machine. |
+| `recall` skill | Queries the local notes, sessions and code index before any grep sweep. |
+| `console` skill | Opens the local GUI. |
 | `amanu` and `amanu-watcher` skills | The research stage and the autonomous lane described below. |
 
 Every turn, Claude re-reads the whole conversation, so cost is turns multiplied by context size. The chooser keeps both small. It never switches model mid-task because that throws away the prompt cache. It loads a skill only when its step arrives. It asks the code graph before it greps. It trims test and log output before it reaches context.
@@ -78,6 +80,49 @@ Every plugin is installed from a fork under this account, so the versions your f
 Everything written in this repo is MIT. The two Apache-2.0 plugins keep their own license, which is just as permissive for use and forking. They install from the official marketplace that ships with Claude Code. A [fork](https://github.com/Amanuel2x/claude-plugins-official) is kept as a backup.
 
 To install from your own forks, set `AMANU_OWNER` before running `setup.sh`.
+
+## ✦ Recall
+
+A local index of your project's notes, session logs and code symbols, with the links between them. Think of a notes graph and a code graph sharing one search box. The agent asks it before it greps, and gets back a few cited lines in place of whole files.
+
+```bash
+python3 amanu/recall.py query "what did we decide about retries"
+```
+
+```
+docs/adr/003-retries.md:12 [note] Decision — retry with backoff, capped at five attempts
+  ↔ linked: src/webhooks/sender.py, .sessions/2026-11-02.md
+```
+
+- **Fast.** SQLite full-text search with BM25 ranking. A query on this repo takes about 50 ms.
+- **Small.** Output is capped at 1,200 characters by default, so a lookup costs a few hundred tokens.
+- **Linked.** `[[wikilinks]]`, markdown links and file paths mentioned in notes become edges, so a note leads to the code it talks about.
+- **Zero setup.** Python standard library only. The index lives in `.amanu/recall.db` and refreshes itself.
+- **Optional small model.** Set `AMANU_EMBED_URL` to an Ollama-compatible embeddings endpoint and recall blends semantic matches with keyword matches. Without it, recall is keyword only.
+
+Grep is still the right tool for an exact regex or a string that is not a word. Recall is for "where is it" and "what did we decide".
+
+## ✦ Console
+
+A local GUI for all of it. Search recall, see your usage numbers, check the stack, and find the About page.
+
+```bash
+python3 scripts/console.py
+```
+
+It serves on `127.0.0.1` only, reads local files, and makes no outside requests. Inside Claude Code, run `/amanu-intelligence:console`.
+
+The avatar on the About page is `assets/avatar.svg`. Edit the four colors at the top of that file to make it yours.
+
+## ✦ Powered-by tag
+
+When an agent ships work from a session with this plugin, it ends the commit message or pull request description with one line.
+
+```
+Powered by Amanu Intelligence inside Claude Code
+```
+
+The name after "inside" is whichever agent did the coding. To turn it off, set `AMANU_NO_TAG=1` in your environment.
 
 ## ✦ Persistent fix agent
 

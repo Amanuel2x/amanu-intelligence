@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amanu Intelligence · console</title>
+<link rel="icon" href="/assets/avatar.svg">
+<style>
+  :root {
+    --bg: #0b1020; --bg2: #131a35; --panel: #151d3b; --line: #2a3566;
+    --text: #e6e9f5; --muted: #9aa4c7;
+    --cyan: #5eead4; --violet: #a78bfa; --amber: #fbbf24;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; min-height: 100vh; display: flex;
+    background: linear-gradient(135deg, var(--bg), var(--bg2)) fixed; color: var(--text);
+    font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+  nav { width: 208px; flex: none; padding: 32px 16px; border-right: 1px solid var(--line); }
+  .brand { margin: 0 12px 32px; font-weight: 700; letter-spacing: 3px; line-height: 1.4; }
+  .brand small { display: block; color: var(--muted); font-weight: 400; letter-spacing: 1px; }
+  nav a {
+    display: block; padding: 8px 12px; margin-bottom: 4px; border-radius: 8px;
+    border: 1px solid transparent; color: var(--muted); text-decoration: none;
+  }
+  nav a:hover { color: var(--text); }
+  nav a[aria-current="page"] { color: var(--text); background: var(--panel); border-color: var(--line); }
+  main { flex: 1; min-width: 0; max-width: 940px; padding: 40px clamp(16px, 5vw, 56px) 64px; }
+  section { animation: in .25s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } }
+  h1 { font-size: 22px; letter-spacing: 2px; margin: 0 0 24px; }
+  h2 { font-size: 15px; letter-spacing: 1px; margin: 40px 0 12px; }
+  .muted { color: var(--muted); }
+  label { display: block; margin-bottom: 8px; color: var(--muted); }
+  input {
+    width: 100%; padding: 16px 20px; font: inherit; font-size: 17px; color: var(--text);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  }
+  kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; }
+  .card, .tile {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 20px; overflow-wrap: anywhere;
+  }
+  .card { margin-top: 16px; }
+  .card h3 { font-size: 15px; margin: 8px 0; }
+  .card pre { margin: 0; font: inherit; color: var(--muted); white-space: pre-wrap; max-height: 9.6em; overflow: auto; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .chip {
+    display: inline-block; border: 1px solid var(--line); border-radius: 99px;
+    padding: 0 10px; font-size: 12px; white-space: nowrap;
+  }
+  .note, .full { color: var(--violet); border-color: var(--violet); }
+  .session { color: var(--amber); border-color: var(--amber); }
+  .code, .core { color: var(--cyan); border-color: var(--cyan); }
+  button, .button {
+    font: inherit; color: var(--text); background: transparent; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; text-decoration: none;
+    transition: border-color .15s;
+  }
+  button:hover, .button:hover { border-color: var(--muted); }
+  button.chip { border-radius: 99px; padding: 1px 10px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  button.path { border: 0; padding: 0; color: var(--muted); overflow-wrap: anywhere; text-align: left; }
+  button.path:hover { color: var(--text); }
+  .links { margin-top: 12px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+  .tile b { display: block; font-size: 30px; font-weight: 700; }
+  .tile span { color: var(--muted); }
+  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--muted); font-weight: 400; }
+  .cmd { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 12px; }
+  .about { display: flex; flex-wrap: wrap; gap: 40px; align-items: center; }
+  .about img { width: 200px; height: auto; image-rendering: pixelated; }
+  .about > div { flex: 1 1 240px; }
+  .bubble {
+    position: relative; margin: 0 4px 28px; padding: 16px 20px; background: var(--text); color: var(--bg);
+    font-weight: 700;
+    box-shadow: 0 -4px 0 var(--text), 0 4px 0 var(--text), -4px 0 0 var(--text), 4px 0 0 var(--text);
+  }
+  /* stepped pixel tail, pointing at the avatar */
+  .bubble::after {
+    content: ""; position: absolute; left: -12px; top: 50%; width: 8px; height: 8px; background: var(--text);
+    box-shadow: -8px 8px 0 var(--text), 0 8px 0 var(--text);
+  }
+  @media (max-width: 720px) {
+    body { flex-direction: column; }
+    nav { width: auto; display: flex; flex-wrap: wrap; gap: 4px; padding: 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .brand { width: 100%; margin: 0 4px 8px; }
+    .brand small { display: none; }
+    nav a { margin: 0; padding: 6px 10px; }
+    main { padding-top: 24px; }
+    .bubble::after { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<nav aria-label="Views">
+  <p class="brand">AMANU<small>intelligence</small></p>
+  <a href="#recall">Recall</a>
+  <a href="#usage">Usage</a>
+  <a href="#stack">Stack</a>
+  <a href="#about">About</a>
+</nav>
+
+<main>
+  <section id="recall">
+    <h1>Recall</h1>
+    <label for="q">Search notes, sessions and code. Press <kbd>/</kbd> to focus.</label>
+    <input id="q" type="search" maxlength="200" autocomplete="off" spellcheck="false">
+    <p id="stats" class="muted"></p>
+    <p id="status" class="muted" role="status"></p>
+    <div id="hits"></div>
+  </section>
+
+  <section id="usage" hidden>
+    <h1>Usage</h1>
+    <p id="usage-status" class="muted" role="status">Reading your local history…</p>
+    <div id="tiles" class="tiles"></div>
+    <div id="advice" hidden>
+      <h2>What to change</h2>
+      <ul id="tips"></ul>
+    </div>
+  </section>
+
+  <section id="stack" hidden>
+    <h1>Stack</h1>
+    <div class="scroll">
+      <table>
+        <thead><tr><th scope="col">Plugin</th><th scope="col">Profile</th><th scope="col">License</th></tr></thead>
+        <tbody id="plugins"></tbody>
+      </table>
+    </div>
+    <h2>Install</h2>
+    <div class="card cmd"><code>bash setup.sh</code><button type="button" data-copy="bash setup.sh">Copy</button></div>
+    <div class="card cmd"><code>bash setup.sh --full</code><button type="button" data-copy="bash setup.sh --full">Copy</button></div>
+  </section>
+
+  <section id="about" hidden>
+    <h1>Built by Amanuel</h1>
+    <div class="about">
+      <img src="/assets/avatar.svg" width="200" height="212" alt="Amanuel as a blocky pixel character">
+      <div>
+        <p class="bubble">Star this repo and share it with friends if you ship something cool.</p>
+        <div class="row">
+          <a class="button" href="https://github.com/Amanuel2x/amanu-intelligence" target="_blank" rel="noopener">Star on GitHub</a>
+          <button type="button" data-copy="https://github.com/Amanuel2x/amanu-intelligence">Copy share link</button>
+        </div>
+        <p class="muted">MIT licensed.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+// API strings are untrusted: everything goes in through textContent.
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+
+async function api(path) {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const data = await res.json();
+  if (data && data.error) throw new Error(data.error);
+  return data;
+}
+
+async function copy(button, text) {
+  const label = button.dataset.label || (button.dataset.label = button.textContent);
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = "Copied";
+  } catch {
+    button.textContent = "Copy failed";
+  }
+  setTimeout(() => { button.textContent = label; }, 1400);
+}
+document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => copy(b, b.dataset.copy)));
+
+/* views */
+const views = ["recall", "usage", "stack", "about"];
+let usageLoaded = false;
+function show() {
+  const name = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : "recall";
+  views.forEach((v) => { $(v).hidden = v !== name; });
+  document.querySelectorAll("nav a").forEach((a) => {
+    if (a.hash === "#" + name) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  if (name === "usage" && !usageLoaded) loadUsage();
+}
+addEventListener("hashchange", show);
+
+/* recall */
+const EMPTY = "Recall searches this project's notes, past sessions and code, so you find things without re-reading files.";
+let timer, latest = 0;
+
+function card(hit) {
+  const box = el("article", undefined, "card");
+  const kind = String(hit.kind || "code");
+  const where = hit.path + ":" + hit.line;
+  const path = el("button", where, "path");
+  path.type = "button";
+  path.title = "Copy path";
+  path.addEventListener("click", () => copy(path, where));
+  const top = el("div", undefined, "row");
+  top.append(el("span", kind, "chip " + (["note", "session"].includes(kind) ? kind : "code")), path);
+  box.append(top, el("h3", hit.heading || ""), el("pre", hit.snippet || ""));
+  if (hit.links && hit.links.length) {
+    const links = el("div", undefined, "row links");
+    links.append(el("span", "linked", "muted"));
+    hit.links.forEach((link) => {
+      const chip = el("button", String(link), "chip");
+      chip.type = "button";
+      chip.addEventListener("click", () => { $("q").value = String(link).slice(0, 200); search(); $("q").focus(); });
+      links.append(chip);
+    });
+    box.append(links);
+  }
+  return box;
+}
+
+async function search() {
+  clearTimeout(timer);
+  const q = $("q").value.trim(), mine = ++latest;
+  if (!q) { $("hits").replaceChildren(); $("status").textContent = EMPTY; return; }
+  $("status").textContent = "Searching…";
+  try {
+    const hits = await api("/api/recall?k=8&q=" + encodeURIComponent(q));
+    if (mine !== latest) return;
+    $("hits").replaceChildren(...hits.map(card));
+    $("status").textContent = hits.length ? hits.length + (hits.length === 1 ? " hit" : " hits") : "No matches. Try fewer words.";
+  } catch (e) {
+    if (mine !== latest) return;
+    $("hits").replaceChildren();
+    $("status").textContent = "Index not available. " + e.message;
+  }
+}
+
+$("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 200); });
+addEventListener("keydown", (e) => {
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || e.target === $("q")) return;
+  e.preventDefault();
+  location.hash = "recall";
+  show();
+  $("q").focus();
+});
+
+api("/api/stats").then((stats) => {
+  $("stats").textContent = Object.entries(stats)
+    .map(([k, v]) => k.replace(/_/g, " ") + ": " +
+      (v && typeof v === "object" ? Object.entries(v).map((e) => e.join(" ")).join(", ") : v))
+    .join(" · ");
+}).catch(() => { $("stats").textContent = "Index not available."; });
+
+/* usage */
+async function loadUsage() {
+  usageLoaded = true;
+  try {
+    const d = await api("/api/audit");
+    const share = (n) => d.prompts ? (100 * n / d.prompts).toFixed(1) + "%" : "0%";
+    const tile = (value, label) => {
+      const box = el("div", undefined, "tile");
+      box.append(el("b", String(value)), el("span", label));
+      return box;
+    };
+    $("tiles").replaceChildren(
+      tile(d.prompts.toLocaleString(), "prompts analysed"),
+      tile(d.median_len, "median prompt length, chars"),
+      tile(d.model_effort_switches, "model/effort switches · " + share(d.model_effort_switches)),
+      tile(share(d.make_sure), "\"make sure\""),
+      tile(share(d.still_again), "\"still\" + \"again\""),
+      tile(d.skills_used_60d + " / " + d.skills_installed, "skills used (60 days) vs installed"),
+    );
+    const tips = [];
+    if (d.model_effort_switches > 0.02 * d.prompts) tips.push("Pick the model once per session. Switching throws away the prompt cache.");
+    if (!d.subagent_model) tips.push("Set CLAUDE_CODE_SUBAGENT_MODEL=sonnet.");
+    if (d.skills_used_60d < 0.1 * d.skills_installed) tips.push("Disable unused plugins. You use under 10% of what is installed.");
+    d.claude_md_kb.filter((m) => m.kb > 8).forEach((m) => tips.push("Trim " + m.path + " (" + m.kb.toFixed(1) + " KB)."));
+    $("tips").replaceChildren(...(tips.length ? tips : ["Nothing. Your setup looks lean."]).map((t) => el("li", t)));
+    $("advice").hidden = false;
+    $("usage-status").textContent = "Counts only, read from this machine.";
+  } catch (e) {
+    usageLoaded = false;
+    $("usage-status").textContent = "Usage not available. " + e.message;
+  }
+}
+
+/* stack */
+[
+  ["amanu-intelligence (this repo)", "core", "MIT"],
+  ["ponytail", "core", "MIT"],
+  ["frontend-design", "core", "Apache-2.0"],
+  ["ecc", "full", "MIT"],
+  ["ruflo-core + ruflo-cost-tracker", "full", "MIT"],
+  ["vercel", "full", "Apache-2.0"],
+].forEach(([name, profile, license]) => {
+  const badge = el("td");
+  badge.append(el("span", profile, "chip " + profile));
+  const row = el("tr");
+  row.append(el("td", name), badge, el("td", license));
+  $("plugins").append(row);
+});
+
+show();
+search();
+</script>
+</body>
+</html>
