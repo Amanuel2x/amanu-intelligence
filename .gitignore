@@ -14,3 +14,7 @@ graphify-out/
 # Console build (console/index.html is the committed output)
 console-src/node_modules/
 console-src/dist/
+
+# Launch film (video/)
+video/node_modules
+video/out

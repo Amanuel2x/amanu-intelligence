@@ -1,0 +1,19 @@
+{
+  "name": "amanu-launch-film",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Launch out/launch.mp4 --codec=h264 --crf=17 --pixel-format=yuv420p --image-format=png --muted && ffmpeg -y -loglevel error -i out/launch.mp4 -c copy -movflags +faststart ../assets/launch.mp4",
+    "gif": "bash gif.sh"
+  },
+  "dependencies": {
+    "@fontsource-variable/martian-mono": "6.0.2",
+    "@fontsource-variable/schibsted-grotesk": "6.0.1",
+    "@remotion/cli": "4.0.552",
+    "@remotion/fonts": "4.0.552",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.552"
+  }
+}
