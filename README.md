@@ -1,9 +1,5 @@
 <!-- amanu-ascii-logo -->
 <p align="center">
-  <img src="assets/banner.svg" width="100%" alt="Amanu Intelligence. A prompt flows into the skill chooser, which routes work to a Haiku scout, a Sonnet builder, or the main thread.">
-</p>
-
-<p align="center">
   <a href="assets/launch.mp4"><img src="assets/launch.gif" width="720" alt="A prompt becomes a task card, then routes down three wires to a scout, a builder, or the main thread."></a><br>
   <sub><a href="assets/launch.mp4">Watch the 70 second launch film</a></sub>
 </p>
