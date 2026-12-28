@@ -10,3 +10,7 @@ __pycache__/
 amanu.config.json
 graphify-out/
 .amanu/
+
+# Console build (console/index.html is the committed output)
+console-src/node_modules/
+console-src/dist/

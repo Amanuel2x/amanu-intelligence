@@ -24,7 +24,7 @@ FILES = {
     "/assets/banner.svg": ("assets/banner.svg", "image/svg+xml"),
 }
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
-       "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
+       "img-src 'self' data:; font-src data:; connect-src 'self'; frame-ancestors 'none'")
 
 
 def recall_api(path, params, root):
