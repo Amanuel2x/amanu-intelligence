@@ -23,7 +23,7 @@ export function About() {
         <div className="relative flex flex-col items-center gap-8 px-5 py-10 md:flex-row md:items-end md:gap-12 md:px-10">
           <div className="relative w-52 shrink-0 max-md:order-2 sm:w-64">
             <m.button type="button" aria-label="Make Amanuel hop" onClick={hop} onHoverStart={hop} animate={avatar} className="block w-full px-4">
-              <img src="/assets/avatar.svg" width={320} height={340} alt="Amanuel as a blocky pixel character, smiling" className="h-auto w-full [image-rendering:pixelated]" />
+              <img src="/assets/avatar.svg" width={320} height={320} alt="Amanuel in pixel art, in a dark puffer jacket holding up a peace sign" className="h-auto w-full [image-rendering:pixelated]" />
             </m.button>
             <div aria-hidden="true" className="h-px bg-line-strong" />
           </div>
