@@ -56,28 +56,44 @@ def skills_used(days=60):
     return len(used)
 
 
-def main():
+def collect():
+    """Counts only, never prompt text."""
     ps = prompts()
-    n = len(ps)
-    print(f"prompts analysed: {n}")
-    if n:
-        print(f"median prompt length: {int(statistics.median(len(p) for p in ps))} chars")
-        print(f"/model + /effort: {pct(count(ps, r'^/(model|effort)'), n)}")
-        print(f"/clear: {count(ps, r'^/clear')}   /compact: {count(ps, r'^/compact')}")
-        print(f'"make sure": {pct(count(ps, r"make sure"), n)}')
-        print(f'"still" + "again": {pct(count(ps, r"still") + count(ps, r"again"), n)}')
-    installed = skills_installed()
-    print(f"skills and commands installed: {installed}")
-    print(f"distinct skills used in last 60 days: {skills_used()}")
-    for path in [os.path.join(HOME, "CLAUDE.md"), "CLAUDE.md"]:
-        if os.path.exists(path):
-            print(f"{path}: {os.path.getsize(path) / 1024:.1f} KB")
+    md = [os.path.join(HOME, "CLAUDE.md"), "CLAUDE.md"]
     try:
         env = json.load(open(os.path.join(HOME, "settings.json"))).get("env", {})
     except (OSError, ValueError):
         env = {}
-    sub = env.get("CLAUDE_CODE_SUBAGENT_MODEL") or os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL")
-    print(f"CLAUDE_CODE_SUBAGENT_MODEL: {sub or 'unset'}")
+    return {
+        "prompts": len(ps),
+        "median_len": int(statistics.median(len(p) for p in ps)) if ps else 0,
+        "model_effort_switches": count(ps, r"^/(model|effort)"),
+        "clear": count(ps, r"^/clear"),
+        "compact": count(ps, r"^/compact"),
+        "make_sure": count(ps, r"make sure"),
+        "still_again": count(ps, r"still") + count(ps, r"again"),
+        "skills_installed": skills_installed(),
+        "skills_used_60d": skills_used(),
+        "claude_md_kb": [{"path": p, "kb": os.path.getsize(p) / 1024} for p in md if os.path.exists(p)],
+        "subagent_model": env.get("CLAUDE_CODE_SUBAGENT_MODEL") or os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL"),
+    }
+
+
+def main():
+    d = collect()
+    n = d["prompts"]
+    print(f"prompts analysed: {n}")
+    if n:
+        print(f"median prompt length: {d['median_len']} chars")
+        print(f"/model + /effort: {pct(d['model_effort_switches'], n)}")
+        print(f"/clear: {d['clear']}   /compact: {d['compact']}")
+        print(f'"make sure": {pct(d["make_sure"], n)}')
+        print(f'"still" + "again": {pct(d["still_again"], n)}')
+    print(f"skills and commands installed: {d['skills_installed']}")
+    print(f"distinct skills used in last 60 days: {d['skills_used_60d']}")
+    for md in d["claude_md_kb"]:
+        print(f"{md['path']}: {md['kb']:.1f} KB")
+    print(f"CLAUDE_CODE_SUBAGENT_MODEL: {d['subagent_model'] or 'unset'}")
 
 
 if __name__ == "__main__":

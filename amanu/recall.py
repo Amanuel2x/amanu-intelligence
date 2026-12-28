@@ -1,0 +1,417 @@
+#!/usr/bin/env python3
+"""
+recall.py — a local index of a project's notes, session logs and code symbols,
+so an agent can ask "where is X / what did we decide about Y" without grep sweeps.
+
+SQLite FTS5 (BM25) plus a link graph ([[wikilinks]], markdown links, note->file
+mentions) in <root>/.amanu/recall.db. Refreshes itself by mtime before reading.
+Optional embeddings if $AMANU_EMBED_URL points at an Ollama-compatible endpoint.
+
+    python3 recall.py index [root]
+    python3 recall.py query "<text>" [-k N] [--root R] [--json] [--budget CHARS]
+    python3 recall.py neighbors <path> [--root R]
+    python3 recall.py stats [--root R]
+    python3 recall.py --self-check
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import sqlite3
+import sys
+import urllib.request
+from array import array
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+
+SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "dist", "build", "__pycache__",
+             ".next", ".amanu", "graphify-out", ".gitnexus", "vendor"}
+NOTE_EXT = {".md", ".mdx", ".txt"}
+CODE_EXT = set(".py .js .jsx .ts .tsx .mjs .go .rs .java .rb .php .sh .sql .swift .kt .c .h .cpp .cs".split())
+MAX_BYTES = 1_000_000
+CHUNK_CHARS = 2000
+
+# ponytail: line regexes, not a parser — keyword-less C/Java methods are missed;
+# tree-sitter (or gitnexus) if symbol recall ever matters more than zero deps.
+_DEFS = [re.compile(p) for p in (
+    r"^\s*(?:export\s+(?:default\s+)?)?(?:pub(?:\([^)]*\))?\s+)?"
+    r"(?:(?:public|private|protected|internal|static|final|abstract|async|open|override|data|sealed)\s+)*"
+    r"(?:def|class|function\*?|func|fn|interface|type|struct|enum|trait|protocol|record)\s+"
+    r"(?:\([^)]*\)\s*)?([A-Za-z_$][\w$]*)",
+    r"^\s*export\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)",
+    r"^\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|\w+\s*=>)",
+    r"(?i)^\s*create\s+(?:or\s+replace\s+)?(?:(?:temp|temporary|unique|virtual)\s+)?"
+    r"(?:table|view|function|index|trigger|procedure|type)\s+(?:if\s+not\s+exists\s+)?([\w.\"]+)",
+    r"^\s*([A-Za-z_]\w*)\s*\(\)\s*\{",  # shell function
+)]
+_STOP = set("a an the to of on in or and by for with at as is it this that we our do does did "
+            "what where how when why which about".split())
+
+
+def _db_path(root) -> Path:
+    return Path(root) / ".amanu" / "recall.db"
+
+
+def _connect(root) -> sqlite3.Connection:
+    db = _db_path(root)
+    db.parent.mkdir(parents=True, exist_ok=True)
+    ignore = db.parent / ".gitignore"
+    if not ignore.exists():
+        ignore.write_text("*\n", encoding="utf-8")  # the index never belongs in a commit
+    con = sqlite3.connect(db, timeout=10)
+    con.executescript("""
+        CREATE VIRTUAL TABLE IF NOT EXISTS chunks USING fts5(
+            path, line UNINDEXED, kind UNINDEXED, heading, body, words, tokenize='porter unicode61');
+        CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, mtime INTEGER);
+        CREATE TABLE IF NOT EXISTS refs(src TEXT, type TEXT, target TEXT);
+        CREATE TABLE IF NOT EXISTS links(src TEXT, dst TEXT, UNIQUE(src, dst));
+        CREATE TABLE IF NOT EXISTS vecs(id INTEGER PRIMARY KEY, model TEXT, vec BLOB);
+    """)
+    return con
+
+
+def _kind(rel: str) -> str | None:
+    p = Path(rel)
+    ext = p.suffix.lower()
+    if ext in NOTE_EXT:
+        session = ext != ".txt" and {".sessions", "11-Sessions"} & set(p.parts[:-1])
+        return "session" if session else "note"
+    return "code" if ext in CODE_EXT else None
+
+
+def _walk(root: Path) -> dict[str, int]:
+    """Repo-relative path -> mtime_ns. Symlinks are skipped: they can leave the repo."""
+    out = {}
+    for base, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for name in names:
+            full = os.path.join(base, name)
+            if not os.path.islink(full) and os.path.isfile(full):
+                out[Path(os.path.relpath(full, root)).as_posix()] = os.stat(full).st_mtime_ns
+    return out
+
+
+def _note_chunks(rel: str, text: str):
+    """(line, heading, body) per heading section, long sections split."""
+    heading, start, buf, size, fenced = Path(rel).stem, 1, [], 0, False
+    for n, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        m = None if fenced else re.match(r"#{1,6}\s+(.*)", line)
+        if buf and (m or size + len(line) > CHUNK_CHARS):
+            if "".join(buf).strip():
+                yield start, heading, "\n".join(buf)
+            start, buf, size = n, [], 0
+        if m:
+            heading, start = m.group(1).strip(), n
+        buf.append(line[:CHUNK_CHARS])
+        size += len(line) + 1
+    if "".join(buf).strip():
+        yield start, heading, "\n".join(buf)
+
+
+def _code_chunks(rel: str, text: str):
+    lines = text.splitlines()
+    doc, start, quote = [], 1, ""
+    for n, raw in enumerate(lines[:30], 1):
+        s = raw.strip()
+        opener = s[:3] if s[:3] in ('"""', "'''") else ""
+        if quote or opener or s.startswith(("#", "//", "/*", "*", "--")):
+            if s.startswith("#!"):
+                continue
+            if not doc:
+                start = n
+            if quote:
+                quote = "" if quote in s else quote
+            elif opener and s.count(opener) == 1:
+                quote = opener
+            doc.append(s)
+            if len(doc) == 5:
+                break
+        elif doc:
+            break
+    yield start, rel, "\n".join(doc)
+    for n, line in enumerate(lines, 1):
+        for rx in _DEFS:
+            m = rx.match(line)
+            if m:
+                yield n, m.group(1), "\n".join(x[:200] for x in lines[n - 1:n + 2])
+                break
+
+
+def _refs(text: str):
+    """Raw link targets; resolved later, so a note can point at a file added after it."""
+    for m in re.finditer(r"\[\[([^\]|#\n]+)", text):
+        yield "wiki", m.group(1).strip()
+    for m in re.finditer(r"\]\(([^)\s#]+)", text):
+        if "://" not in m.group(1):
+            yield "rel", m.group(1)
+    for token in set(re.findall(r"[\w./-]*\w\.\w+", text)):
+        yield "path", token.removeprefix("./")
+
+
+def _relink(con: sqlite3.Connection, present: dict) -> None:
+    stems: dict[str, str] = {}
+    for path in sorted(present):
+        if _kind(path) in ("note", "session"):
+            stems.setdefault(Path(path).stem.lower(), path)
+    con.execute("DELETE FROM links")
+    for src, type_, target in con.execute("SELECT src, type, target FROM refs").fetchall():
+        if type_ == "wiki":
+            dst = stems.get(target.rsplit("/", 1)[-1].removesuffix(".md").lower())
+        elif type_ == "rel":
+            dst = os.path.normpath(os.path.join(os.path.dirname(src), target)).replace(os.sep, "/")
+        else:
+            dst = target
+        if dst in present and dst != src:
+            con.execute("INSERT OR IGNORE INTO links VALUES (?, ?)", (src, dst))
+
+
+def _embed(text: str) -> list[float] | None:
+    url = os.getenv("AMANU_EMBED_URL")
+    if not url:
+        return None
+    try:
+        body = json.dumps({"model": os.getenv("AMANU_EMBED_MODEL", "nomic-embed-text"),
+                           "prompt": text}).encode()
+        req = urllib.request.Request(url, body, {"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as res:
+            return json.load(res)["embedding"] or None
+    except Exception:
+        return None  # any failure means plain BM25
+
+
+def rrf(*rankings, k: int = 60) -> list[tuple]:
+    """Reciprocal rank fusion: [(id, score)], best first."""
+    scores: dict = {}
+    for ranking in rankings:
+        for rank, item in enumerate(ranking, 1):
+            scores[item] = scores.get(item, 0.0) + 1.0 / (k + rank)
+    return sorted(scores.items(), key=lambda kv: -kv[1])
+
+
+# ponytail: brute-force cosine, fine to ~50k chunks; sqlite-vec if it grows
+def _nearest(con: sqlite3.Connection, q: list[float], n: int = 50) -> list[int]:
+    def cos(blob):
+        v = array("f", blob)
+        norm = math.sqrt(sum(a * a for a in v) * sum(b * b for b in q))
+        return sum(a * b for a, b in zip(v, q)) / norm if norm else 0.0
+
+    model = os.getenv("AMANU_EMBED_MODEL", "nomic-embed-text")
+    rows = con.execute("SELECT id, vec FROM vecs WHERE model = ?", (model,))
+    return [i for _, i in sorted(((cos(b), i) for i, b in rows), reverse=True)[:n]]
+
+
+def _embed_missing(con: sqlite3.Connection) -> None:
+    if not os.getenv("AMANU_EMBED_URL"):
+        return
+    model = os.getenv("AMANU_EMBED_MODEL", "nomic-embed-text")
+    rows = con.execute("SELECT rowid, heading, body FROM chunks WHERE rowid NOT IN "
+                       "(SELECT id FROM vecs WHERE model = ?)", (model,)).fetchall()
+    for rowid, heading, body in rows:
+        vec = _embed(f"{heading}\n{body}")
+        if vec is None:
+            break  # endpoint down: don't time out once per chunk
+        con.execute("INSERT OR REPLACE INTO vecs VALUES (?, ?, ?)",
+                    (rowid, model, array("f", vec).tobytes()))
+
+
+def index(root=".") -> dict:
+    """Incrementally (re)index `root`. Returns {indexed, removed, files}."""
+    root = Path(root).resolve()
+    if not root.is_dir():
+        raise NotADirectoryError(root)
+    present = _walk(root)
+    wanted = {p: m for p, m in present.items() if _kind(p)}
+    with closing(_connect(root)) as con, con:
+        known = dict(con.execute("SELECT path, mtime FROM files"))
+        changed = [p for p, m in wanted.items() if known.get(p) != m]
+        removed = [p for p in known if p not in wanted]
+        # ponytail: each delete scans the FTS table; add a path->rowid table if reindex drags.
+        for path in removed + [p for p in changed if p in known]:
+            con.execute("DELETE FROM vecs WHERE id IN (SELECT rowid FROM chunks WHERE path = ?)", (path,))
+            for table, col in (("chunks", "path"), ("files", "path"), ("refs", "src")):
+                con.execute(f"DELETE FROM {table} WHERE {col} = ?", (path,))
+        for path in changed:
+            con.execute("INSERT INTO files VALUES (?, ?)", (path, wanted[path]))
+            try:
+                if (root / path).stat().st_size > MAX_BYTES:
+                    continue
+                text = (root / path).read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            kind = _kind(path)
+            chunker = _code_chunks if kind == "code" else _note_chunks
+            for line, heading, body in chunker(path, text):
+                # `words` makes camelCase names findable by their parts
+                words = " ".join(re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])",
+                                            " ".join(re.findall(r"\w*[a-z][A-Z]\w*", f"{heading} {body}"))))
+                con.execute("INSERT INTO chunks VALUES (?, ?, ?, ?, ?, ?)",
+                            (path, line, kind, heading, body, words))
+            if kind != "code":
+                con.executemany("INSERT INTO refs VALUES (?, ?, ?)",
+                                [(path, t, v) for t, v in _refs(text)])
+        if changed or removed:
+            _relink(con, present)
+        _embed_missing(con)
+    return {"indexed": len(changed), "removed": len(removed), "files": len(wanted)}
+
+
+def _neighbors(con: sqlite3.Connection, path: str) -> dict:
+    return {"out": [r[0] for r in con.execute("SELECT dst FROM links WHERE src = ? ORDER BY dst", (path,))],
+            "in": [r[0] for r in con.execute("SELECT src FROM links WHERE dst = ? ORDER BY src", (path,))]}
+
+
+def neighbors(path: str, root=".") -> dict:
+    index(root)
+    base = Path(root).resolve()
+    rel = Path(os.path.relpath(base / path, base)).as_posix()
+    with closing(_connect(root)) as con:
+        return _neighbors(con, rel)
+
+
+def query(q: str, k: int = 5, root=".") -> list[dict]:
+    index(root)
+    words = re.findall(r"\w+", q)
+    words = [w for w in words if w.lower() not in _STOP] or words
+    if not words or k < 1:
+        return []
+    match = " OR ".join(f'"{w}"' for w in words)  # quoted tokens can't be FTS syntax
+    with closing(_connect(root)) as con:
+        rows = con.execute(
+            "SELECT rowid, -bm25(chunks, 2.0, 0, 0, 4.0, 1.0, 1.0), snippet(chunks, 4, '', '', '…', 24) "
+            "FROM chunks WHERE chunks MATCH ? ORDER BY 2 DESC LIMIT 50", (match,)).fetchall()
+        snippets = {r[0]: r[2] for r in rows}
+        ranked = [(r[0], r[1]) for r in rows]
+        vec = _embed(q)
+        if vec:
+            ranked = rrf([i for i, _ in ranked], _nearest(con, vec))
+        hits = []
+        for rowid, score in ranked[:k]:
+            path, line, kind, heading, body = con.execute(
+                "SELECT path, line, kind, heading, body FROM chunks WHERE rowid = ?", (rowid,)).fetchone()
+            near = _neighbors(con, path)
+            snippet = " ".join(snippets.get(rowid, body).split())
+            hits.append({"path": path, "line": line, "kind": kind, "heading": heading,
+                         "snippet": snippet if len(snippet) <= 160 else snippet[:159] + "…",
+                         "score": round(score, 4),
+                         "links": list(dict.fromkeys(near["out"] + near["in"]))[:3]})
+    return hits
+
+
+def stats(root=".") -> dict:
+    db = _db_path(root)
+    if not db.exists():
+        index(root)
+    with closing(_connect(root)) as con:
+        kinds = dict(con.execute("SELECT kind, COUNT(*) FROM chunks GROUP BY kind"))
+        files = con.execute("SELECT COUNT(*) FROM files").fetchone()[0]
+        links = con.execute("SELECT COUNT(*) FROM links").fetchone()[0]
+    st = db.stat()
+    return {"files": files, "chunks": kinds, "links": links, "db_bytes": st.st_size,
+            "last_indexed": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat(timespec="seconds")}
+
+
+def render(hits: list[dict], budget: int = 1200) -> str:
+    """One hit per line for an LLM's context; whole hits only, never over budget."""
+    out = ""
+    for h in hits:
+        block = f"{h['path']}:{h['line']} [{h['kind']}] {h['heading'][:80]} — {h['snippet']}"
+        if h["links"]:
+            block += f"\n  ↔ linked: {', '.join(h['links'])}"
+        joined = f"{out}\n{block}" if out else block
+        if len(joined) > budget:
+            break
+        out = joined
+    return out
+
+
+def _self_check() -> None:
+    import tempfile
+    os.environ.pop("AMANU_EMBED_URL", None)
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+
+        def put(rel, text):
+            f = root / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text, encoding="utf-8")
+
+        put("docs/billing.md", "# Billing\n\n## Refund policy\nRefunds close after thirty days. See [[roadmap]].\n")
+        put("docs/roadmap.md", "# Roadmap\nLogin lives in `src/auth.py`. More in [billing](billing.md).\n")
+        put(".sessions/2026-01-01.md", "# Session\nWe decided to rotate tokens weekly.\n")
+        put("src/auth.py", '"""Auth helpers."""\nimport os\n\n\ndef verify_token(tok):\n    return bool(tok)\n')
+        put("node_modules/x.md", "refund refund refund\n")
+        assert index(root) == {"indexed": 4, "removed": 0, "files": 4}
+        assert index(root)["indexed"] == 0, "unchanged files are not re-read"
+
+        top = query("what is the refund policy", root=root)[0]
+        assert (top["path"], top["line"], top["kind"]) == ("docs/billing.md", 3, "note"), top
+        assert query("rotate tokens", root=root)[0]["kind"] == "session"
+        sym = query("verify_token", root=root)[0]
+        assert (sym["path"], sym["line"], sym["kind"], sym["heading"]) == ("src/auth.py", 5, "code", "verify_token"), sym
+
+        assert "src/auth.py" in neighbors("docs/roadmap.md", root)["out"], "note->code edge"
+        assert neighbors("src/auth.py", root)["in"] == ["docs/roadmap.md"]
+        assert neighbors("./docs/billing.md", root) == {"out": ["docs/roadmap.md"], "in": ["docs/roadmap.md"]}
+
+        put("docs/billing.md", "# Billing\n\n## Chargebacks\nDisputes go to finance.\n")
+        assert query("chargebacks disputes", root=root)[0]["path"] == "docs/billing.md"
+        assert not query("thirty days", root=root), "stale text gone"
+        (root / "docs/billing.md").unlink()
+        assert not query("chargebacks", root=root), "deleted file gone"
+        assert neighbors("docs/roadmap.md", root)["out"] == ["src/auth.py"]
+
+        for bad in ('foo AND ( OR *', '"foo AND ( OR *', 'NEAR( ^ : -', "", "   "):
+            query(bad, root=root)
+        hits = query("auth roadmap tokens", root=root)
+        for budget in (0, 50, 150, 1200):
+            out = render(hits, budget)
+            assert len(out) <= budget, (budget, len(out))
+            assert all(line in render(hits, 10**6).splitlines() for line in out.splitlines()), "cut mid-line"
+        assert render(hits, 1200), "something fits the default budget"
+        assert stats(root)["chunks"]["code"] == 2
+
+    assert [i for i, _ in rrf(["a", "b", "c"], ["b", "c", "d"])] == ["b", "c", "a", "d"]
+    print("recall self-check OK — ranking, symbol lines, link graph, edit/delete reindex, "
+          "hostile query, budget cap, rank fusion")
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if "--self-check" in argv:
+        _self_check()
+        return 0
+    ap = argparse.ArgumentParser(prog="recall.py", description="Query a project's notes, sessions and symbols.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("index").add_argument("root", nargs="?", default=".")
+    qp = sub.add_parser("query")
+    qp.add_argument("text")
+    qp.add_argument("-k", type=int, default=5)
+    qp.add_argument("--json", action="store_true")
+    qp.add_argument("--budget", type=int, default=1200)
+    nb = sub.add_parser("neighbors")
+    nb.add_argument("path")
+    for p in (qp, nb, sub.add_parser("stats")):
+        p.add_argument("--root", default=".")
+    args = ap.parse_args(argv)
+
+    if args.cmd == "query":
+        hits = query(args.text, args.k, args.root)
+        if args.json:
+            print(json.dumps(hits, ensure_ascii=False))
+        else:
+            print(render(hits, args.budget) or ("no hits" if not hits else "hits exceed --budget; raise it"))
+        return 0
+    fn = {"index": lambda: index(args.root), "stats": lambda: stats(args.root),
+          "neighbors": lambda: neighbors(args.path, args.root)}[args.cmd]
+    print(json.dumps(fn(), ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
