@@ -192,7 +192,7 @@ Built on [Graphify](https://github.com/Graphify-Labs/graphify), [ponytail](https
 
 ## Launch film
 
-Made in code with [Remotion](https://www.remotion.dev). Sound effects come from [earshot](https://github.com/Leonxlnx/earshot) and the voice from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M). The project lives in [video/](video/). Remotion has its own license, so read it before you render at a company.
+Made in code with [Remotion](https://www.remotion.dev). Sound effects come from [earshot](https://github.com/Leonxlnx/earshot) and the voice from [OmniVoice](https://huggingface.co/k2-fsa/OmniVoice). The project lives in [video/](video/). Remotion has its own license, so read it before you render at a company.
 
 <!-- launch-film-player: replace the link below with the GitHub upload link to show an inline player -->
 [Watch the film](assets/launch.mp4)

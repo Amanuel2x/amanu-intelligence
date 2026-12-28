@@ -1,68 +1,68 @@
 #!/usr/bin/env bash
-# Regenerates the eight voice-over lines in public/vo/ with Kokoro-82M, on this machine.
-# Needs: python3.12 -m venv .venv && .venv/bin/pip install kokoro-onnx==0.7.0 soundfile
+# Regenerates the eight voice-over lines in public/vo/ with OmniVoice, on this machine,
+# through the runtime the VoiceStudio desktop app installs (open the app once to set it up).
+# Nothing of VoiceStudio or the model is copied into this repo.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-MODELS=.venv/kokoro
-BASE=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1
-mkdir -p "$MODELS" public/vo
-for f in kokoro-v1.0.onnx voices-v1.0.bin; do
-  [ -s "$MODELS/$f" ] || { curl -fL --retry 3 -o "$MODELS/$f.part" "$BASE/$f" && mv "$MODELS/$f.part" "$MODELS/$f"; }
-done
-(cd "$MODELS" && shasum -a 256 -c -) <<'SUMS'
-beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a  kokoro-v1.0.onnx
-bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  voices-v1.0.bin
-SUMS
+RUNTIME=${VOICESTUDIO_RUNTIME:-"$HOME/Library/Application Support/VoiceStudio/runtime/project"}
+[ -x "$RUNTIME/.venv/bin/python" ] || { echo "VoiceStudio runtime not found at $RUNTIME" >&2; exit 1; }
+mkdir -p public/vo out
 
-.venv/bin/python - "$MODELS" <<'PY'
-import sys
-import numpy as np, soundfile as sf, soxr
-from kokoro_onnx import Kokoro
+PYTHONPATH="$RUNTIME" "$RUNTIME/.venv/bin/python" - <<'PY'
+import numpy as np, soundfile as sf, torch
+from omnivoice.models.omnivoice import OmniVoice
 
-VOICE, SPEED = "am_michael", 0.9
-# A list is several phrases with a pause between them: [text, seconds, text, ...].
-# "M. I. T." is spelled out so it is read as three letters.
-# "ah-MAH-noo" is written straight in phonemes, so espeak never guesses at it.
-AMANU = "ɑmˈɑnu"
+VOICE = "male, low pitch, american accent"   # designed once, then cloned so every line is the same speaker
+SPEED = 0.82   # the model reads fast; this is close to the pace of the picture
+REF_TEXT = "Development and maintenance, in one loop. This is the voice for the whole film."
+# A list is several phrases with a pause between them. "M. I. T." is spelled out so it is read as letters.
 LINES = {
     "1-over": ["Every session, your agent starts over."],
-    "2-title": ["@ Intelligence.", None, "One point oh."],
+    "2-title": ["Amanu Intelligence.", "One point oh."],
     "3-knows": ["It already knows your project."],
-    "4-ask": ["Ask.", None, "Don't grep."],
-    "5-routes": ["One prompt.", None, "Three routes."],
+    "4-ask": ["Ask.", "Don't grep."],
+    "5-routes": ["One prompt.", "Three routes."],
     "6-cleans": ["It cleans up after itself."],
-    "7-loop": ["Development and maintenance.", None, "One loop."],
+    "7-loop": ["Development and maintenance.", "One loop."],
     "8-yours": ["Free. M. I. T. licensed. Yours."],
 }
 # Seconds from the start of a line to the start of each later phrase: it lands with its on-screen copy.
 STARTS = {"2-title": [57 / 30], "4-ask": [27 / 30], "5-routes": [120 / 30], "7-loop": [75 / 30]}
 
-k = Kokoro(f"{sys.argv[1]}/kokoro-v1.0.onnx", f"{sys.argv[1]}/voices-v1.0.bin")
+torch.manual_seed(7)
+# ponytail: CPU only. On Apple GPUs this build's decoder fails with an index error; ten seconds a line is fine.
+model = OmniVoice.from_pretrained("k2-fsa/OmniVoice", device_map="cpu", dtype=torch.float32,
+                                  allow_tokenizer_fallback=True)
+sr = model.sampling_rate
+
+def wave(audio):
+    y = audio.detach().cpu().numpy() if hasattr(audio, "detach") else np.asarray(audio)
+    return y.astype(np.float64).reshape(-1)
+
+def trim(y):
+    loud = np.flatnonzero(np.abs(y) > 0.01 * np.abs(y).max())
+    y = y[max(0, loud[0] - sr // 100): loud[-1] + sr // 10].copy()
+    y[:sr // 200] *= np.linspace(0, 1, sr // 200)
+    y[-sr // 20:] *= np.linspace(1, 0, sr // 20)
+    return y
+
+sf.write("out/vo-ref.wav", wave(model.generate(text=REF_TEXT, instruct=VOICE)[0]), sr)
 
 def say(text):
-    ph = k.tokenizer.phonemize(text.replace("@", "Amanu"), "en-us")
-    if "@" in text:
-        a, b = (k.tokenizer.phonemize(t.strip(), "en-us").strip() for t in text.split("@"))
-        ph = f"{a} {AMANU} {b}".strip()
-    y, sr = k.create(ph, voice=VOICE, speed=SPEED, is_phonemes=True)
-    y = soxr.resample(np.asarray(y, dtype=np.float64), sr, 48000)
-    loud = np.flatnonzero(np.abs(y) > 0.01 * np.abs(y).max())
-    y = y[max(0, loud[0] - 480): loud[-1] + 4800]
-    y[:240] *= np.linspace(0, 1, 240); y[-2400:] *= np.linspace(1, 0, 2400)
-    return y, ph
+    return trim(wave(model.generate(text=text, ref_audio="out/vo-ref.wav", ref_text=REF_TEXT, speed=SPEED)[0]))
 
 for name, parts in LINES.items():
-    takes = [say(t) for t in parts if t]
-    at = [0] + [round(s * 48000) for s in STARTS.get(name, [])]
-    for (y, ph), a, b in zip(takes, at, at[1:]):
-        assert a + len(y) < b, f"{name}: phrase runs into the next ({a + len(y)} > {b})"
-    out = np.zeros(at[-1] + len(takes[-1][0]))
-    for (y, _), a in zip(takes, at):
+    takes = [say(t) for t in parts]
+    at = [0] + [round(s * sr) for s in STARTS.get(name, [])]
+    for y, a, b in zip(takes, at, at[1:]):
+        assert a + len(y) < b, f"{name}: phrase runs into the next ({(a + len(y)) / sr:.2f} s > {b / sr:.2f} s)"
+    out = np.zeros(at[-1] + len(takes[-1]))
+    for y, a in zip(takes, at):
         out[a:a + len(y)] += y
     voiced = out[np.abs(out) > 0.02 * np.abs(out).max()]
     out *= min(10 ** (-19 / 20) / np.sqrt(np.mean(voiced ** 2)), 0.8 / np.abs(out).max())
-    sf.write(f"public/vo/{name}.wav", out, 48000, subtype="PCM_16")
-    print(f"{name}: {len(out) / 48000:.2f} s, peak {np.abs(out).max():.2f}, phrases "
-          + ", ".join(f"{len(y) / 48000:.2f}" for y, _ in takes) + "  " + " | ".join(p for _, p in takes))
+    sf.write(f"public/vo/{name}.wav", out, sr, subtype="PCM_16")
+    print(f"{name}: {len(out) / sr:.2f} s, peak {np.abs(out).max():.2f}, phrases "
+          + ", ".join(f"{len(y) / sr:.2f}" for y in takes))
 PY
