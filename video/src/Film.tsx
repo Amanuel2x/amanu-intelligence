@@ -1,6 +1,6 @@
 import React from "react";
 import { loadFont } from "@remotion/fonts";
-import { AbsoluteFill, Composition, Easing, Img, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Composition, Easing, Sequence, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { Sound } from "./Sound";
 import martian from "../node_modules/@fontsource-variable/martian-mono/files/martian-mono-latin-standard-normal.woff2";
 import schibsted from "../node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2";
@@ -8,96 +8,178 @@ import schibsted from "../node_modules/@fontsource-variable/schibsted-grotesk/fi
 loadFont({ family: "Martian", url: martian, format: "woff2", weight: "100 800", stretch: "75% 112.5%" });
 loadFont({ family: "Schibsted", url: schibsted, format: "woff2", weight: "400 900" });
 
-const C = { ink: "#e6e9f5", dim: "#9aa4c7", line: "#2a3566", card: "#121932", cyan: "#5eead4", violet: "#a78bfa", amber: "#fbbf24", red: "#fb7185" };
-const mono: React.CSSProperties = { fontFamily: "Martian", fontStretch: "80%" };
-const sans: React.CSSProperties = { fontFamily: "Schibsted" };
-const GRADIENT = `linear-gradient(90deg, ${C.cyan}, ${C.violet} 50%, ${C.amber})`;
-const PROMPT = "fix the login its broken again and make sure it works this time";
+/** The console's tokens (console-src/design-tokens.json). Two accents. Red only reports the error. */
+const C = {
+  bg: "#0c0c0c", surface: "#141414", raised: "#1c1c1c", line: "#262626", strong: "#3a3a3a",
+  text: "#ededed", muted: "#a1a1a1", faint: "#848484", amber: "#f0a63a", steel: "#8aa4c8", danger: "#e5484d",
+};
+const mono: React.CSSProperties = { fontFamily: "Martian", fontStretch: "80%", whiteSpace: "pre" };
+const L = 160, W = 1600; // the margin and measure every shot hangs from
+const HAIR = 2; // one console hairline at film scale
 
 /* ---------- motion ---------- */
 const OUT = Easing.bezier(0.16, 1, 0.3, 1);
 const INOUT = Easing.bezier(0.65, 0, 0.35, 1);
+const IN = Easing.in(Easing.quad);
 /** Eased 0→1 progress between two frames. */
 const p = (f: number, a: number, b: number, easing = OUT) =>
   interpolate(f, [a, b], [0, 1], { easing, extrapolateLeft: "clamp", extrapolateRight: "clamp" });
 const mix = (t: number, a: number, b: number) => a + (b - a) * t;
 
-/** The one entrance every line uses: rise, focus, settle. `out` sends it away the same way. */
+/** The one entrance everything uses: rise and settle. `out` sends it away. */
 const Rise: React.FC<{ at: number; out?: number; style?: React.CSSProperties; children: React.ReactNode }> = ({ at, out, style, children }) => {
   const f = useCurrentFrame();
-  const a = p(f, at, at + 24);
-  const b = out === undefined ? 0 : p(f, out, out + 12, Easing.in(Easing.quad));
-  const blur = (1 - a) * 12 + b * 8;
-  return (
-    <div style={{ ...style, opacity: a * (1 - b), transform: `translateY(${(1 - a) * 34 - b * 20}px)`, filter: blur > 0.05 ? `blur(${blur}px)` : undefined }}>
-      {children}
-    </div>
-  );
+  const a = p(f, at, at + 26);
+  const b = out === undefined ? 0 : p(f, out, out + 10, IN);
+  return <div style={{ ...style, opacity: a * (1 - b), transform: `translateY(${(1 - a) * 28 - b * 14}px)` }}>{children}</div>;
 };
-
-/** Absolutely placed, centred row at a given top. */
-const Row: React.FC<{ y: number; children: React.ReactNode; style?: React.CSSProperties }> = ({ y, children, style }) => (
-  <div style={{ position: "absolute", left: 0, right: 0, top: y, display: "flex", justifyContent: "center", gap: "0.55em", whiteSpace: "pre", ...style }}>{children}</div>
+/** A Rise placed on the page. */
+const At: React.FC<{ x?: number; y: number; at: number; out?: number; style?: React.CSSProperties; children: React.ReactNode }> = ({ x = L, y, style, ...rest }) => (
+  <Rise {...rest} style={{ position: "absolute", left: x, top: y, whiteSpace: "pre", ...style }} />
+);
+/** A hairline that draws in from the left. */
+const Hair: React.FC<{ x?: number; y: number; w?: number; at: number; color?: string; h?: number }> = ({ x = L, y, w = W, at, color = C.strong, h = HAIR }) => (
+  <div style={{ position: "absolute", left: x, top: y, width: w * p(useCurrentFrame(), at, at + 34, INOUT), height: h, background: color }} />
 );
 
-const big = (size: number, color = C.ink): React.CSSProperties => ({ ...mono, fontWeight: 650, fontSize: size, lineHeight: 1.15, letterSpacing: "-0.035em", color });
-const small = (size: number, color = C.dim): React.CSSProperties => ({ ...sans, fontWeight: 450, fontSize: size, lineHeight: 1.3, color });
+const big = (size: number, color = C.text): React.CSSProperties => ({ ...mono, fontWeight: 600, fontSize: size, lineHeight: 1.15, letterSpacing: "-0.035em", color });
+const code = (size: number, color = C.text): React.CSSProperties => ({ ...mono, fontWeight: 400, fontSize: size, lineHeight: 1.4, letterSpacing: "-0.01em", color });
+const small = (size: number, color = C.muted): React.CSSProperties => ({ fontFamily: "Schibsted", whiteSpace: "pre", fontWeight: 450, fontSize: size, lineHeight: 1.3, color });
+const amber = { color: C.amber };
+const box: React.CSSProperties = { position: "absolute", boxSizing: "border-box", background: C.surface, border: `${HAIR}px solid ${C.strong}` };
 
 const Scene: React.FC<{ hold?: boolean; children: React.ReactNode }> = ({ hold, children }) => {
   const f = useCurrentFrame();
   const { durationInFrames: d } = useVideoConfig();
-  const out = hold ? 0 : p(f, d - 12, d - 1, Easing.in(Easing.quad));
-  return <AbsoluteFill style={{ opacity: 1 - out, transform: `scale(${1 + out * 0.025})` }}>{children}</AbsoluteFill>;
-};
-
-const Caret: React.FC<{ size: number; solid?: boolean }> = ({ size, solid }) => {
-  const f = useCurrentFrame();
-  return <span style={{ display: "inline-block", width: size * 0.5, height: size * 1.05, marginLeft: size * 0.12, verticalAlign: "-0.16em", background: C.cyan, opacity: solid || f % 30 < 17 ? 1 : 0, boxShadow: `0 0 ${size * 0.6}px ${C.cyan}55` }} />;
+  return <AbsoluteFill style={{ opacity: hold ? 1 : 1 - p(f, d - 10, d - 1, IN) }}>{children}</AbsoluteFill>;
 };
 
 const typed = (text: string, f: number, a: number, b: number) => text.slice(0, Math.round(interpolate(f, [a, b], [0, text.length], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })));
+const Caret: React.FC<{ size: number; solid?: boolean }> = ({ size, solid }) => (
+  <span style={{ display: "inline-block", width: size * 0.5, height: size, marginLeft: size * 0.14, verticalAlign: "-0.14em", background: C.amber, opacity: solid || useCurrentFrame() % 30 < 17 ? 1 : 0 }} />
+);
 
-const Wordmark: React.FC<{ size: number }> = ({ size }) => {
-  const f = useCurrentFrame();
-  return (
-    <div style={{ ...big(size), padding: "0.08em 0.05em", backgroundImage: `linear-gradient(90deg, ${C.cyan}, ${C.violet}, ${C.amber}, ${C.violet}, ${C.cyan})`, backgroundSize: "200% 100%", backgroundPosition: `${mix(p(f, 8, 105, INOUT), 75, 0)}% 0`, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>
-      Amanu Intelligence
-    </div>
-  );
-};
-
-/* ---------- 1. cold open ---------- */
+/* ---------- 1. cold open: the same files, read again ---------- */
+const FILES = ["README.md", "package.json", "src/app.py", "src/routes.py", "src/auth.py", "tests/test_auth.py", "docs/setup.md"];
 const ColdOpen: React.FC = () => {
   const f = useCurrentFrame();
-  const up = p(f, 84, 112, INOUT);
+  const dim = 1 - 0.55 * p(f, 88, 112, INOUT);
   return (
     <Scene>
-      <Row y={mix(up, 505, 300)} style={{ ...mono, fontSize: 44, color: C.ink, opacity: mix(up, 1, 0.45), gap: 0 }}>
-        {typed(PROMPT, f, 24, 80)}
-        <Caret size={44} solid={f > 24 && f < 84} />
-      </Row>
-      <Row y={470} style={big(88)}><Rise at={92}>You know what you meant.</Rise></Row>
-      <Row y={600} style={big(88, C.dim)}><Rise at={124}>Your agent has to guess.</Rise></Row>
-    </Scene>
-  );
-};
-
-/* ---------- 2. reveal ---------- */
-const Reveal: React.FC = () => {
-  const f = useCurrentFrame();
-  return (
-    <Scene>
-      <AbsoluteFill style={{ opacity: p(f, 18, 60), background: `radial-gradient(900px 340px at 50% 50%, ${C.violet}2e, transparent 70%)` }} />
-      <AbsoluteFill style={{ transform: `scale(${mix(p(f, 0, 120, Easing.linear), 0.985, 1.02)})` }}>
-        <Row y={335} style={small(46)}><Rise at={2}>Introducing</Rise></Row>
-        <Row y={420}><Rise at={18}><Wordmark size={156} /></Rise></Row>
-        <Row y={660} style={small(46, C.ink)}><Rise at={46}>New. Free. Built for Claude Code.</Rise></Row>
+      <AbsoluteFill style={{ opacity: dim }}>
+        {["Monday", "Tuesday", "Wednesday"].map((day, c) => {
+          const x = L + c * 560, at = 6 + c * 27;
+          return (
+            <React.Fragment key={day}>
+              <At x={x} y={140} at={at} style={small(40, C.text)}>{day}</At>
+              <Hair x={x} y={208} w={480} at={at} />
+              {FILES.map((file, i) => (
+                <At key={file} x={x} y={232 + i * 58} at={at + 6 + i * 3.5} style={{ ...code(27, C.muted), width: 480, display: "flex", justifyContent: "space-between" }}>
+                  <span>{file}</span><span style={{ color: C.faint }}>read</span>
+                </At>
+              ))}
+            </React.Fragment>
+          );
+        })}
       </AbsoluteFill>
+      <At y={745} at={70} style={big(74)}>Every session,</At>
+      <At y={845} at={92} style={big(74)}>your agent <span style={amber}>starts over.</span></At>
     </Scene>
   );
 };
 
-/* ---------- 3. task card, then route ---------- */
+/* ---------- 2. title ---------- */
+const Title: React.FC = () => (
+  <Scene>
+    <At y={225} at={8} style={big(142)}>Amanu Intelligence</At>
+    <Hair y={450} at={20} />
+    <At x={L - 14} y={470} at={64} style={{ ...big(380, C.amber), letterSpacing: "-0.06em" }}>1.0</At>
+    <At x={1160} y={744} at={82} style={{ ...small(46), width: 600, textAlign: "right" }}>Free. Built for Claude Code.</At>
+  </Scene>
+);
+
+/* ---------- 3. project state (excerpts of the real brief on this repo at 1e89c12, then 58222f4) ---------- */
+const ROWS = [
+  ["Branch", "master at 1e89c12", "master at 58222f4"],
+  ["Indexed", "101 files", "109 files"],
+  ["Layout", "skills/ (36)  console-src/ (26)  amanu/ (17)  hooks/ (5)", "skills/ (36)  console-src/ (38)  amanu/ (17)  hooks/ (5)"],
+  ["Last commit", "Add self-updating project state, a garbage collector", "Redraw the About avatar, add state metrics to the README"],
+  ["Hot files", "README.md (22)  .gitignore (5)  plugin.json (4)", "README.md (19)  .gitignore (5)  console/index.html (4)"],
+];
+const State: React.FC = () => {
+  const f = useCurrentFrame();
+  const COMMIT = 168, FRESH = 216;
+  return (
+    <Scene>
+      <At y={110} at={6} out={COMMIT - 12} style={big(84)}>It already knows your project.</At>
+      <At y={110} at={COMMIT} style={big(84)}>You commit. <span style={amber}>It keeps up.</span></At>
+      <div style={{ ...box, left: L, top: 270, width: W, height: 560, opacity: p(f, 20, 40) }}>
+        <div style={{ height: 76, boxSizing: "border-box", padding: "0 40px", display: "flex", alignItems: "center", justifyContent: "space-between", background: C.raised, borderBottom: `${HAIR}px solid ${C.strong}`, ...code(26, C.muted) }}>
+          <span>Session start</span><span>.amanu/STATE.md</span>
+        </div>
+        {ROWS.map(([k, before, after], i) => {
+          const y = 98 + i * 90, turn = FRESH + i * 4;
+          const row: React.CSSProperties = { position: "absolute", left: 340, top: y + 15, ...code(32) };
+          return (
+            <React.Fragment key={k}>
+              {i > 0 && <Hair x={40} y={y - 4} w={W - 84} at={34 + i * 9} color={C.line} />}
+              <Rise at={38 + i * 9} style={{ position: "absolute", left: 40, top: y + 16, ...small(32) }}>{k}</Rise>
+              <Rise at={42 + i * 9} out={turn - 8} style={row}>{before}</Rise>
+              {f >= turn && <Rise at={turn} style={{ ...row, color: i === 0 ? C.amber : C.text }}>{after}</Rise>}
+            </React.Fragment>
+          );
+        })}
+      </div>
+      <At y={885} at={92} out={COMMIT - 12} style={small(46, C.text)}>About 240 tokens. No model call.</At>
+      <div style={{ position: "absolute", left: L, top: 885, ...code(40), opacity: p(f, COMMIT, COMMIT + 8) }}>
+        <span style={{ color: C.faint }}>$ </span>{typed("git commit", f, COMMIT + 6, COMMIT + 34)}<Caret size={38} solid={f < COMMIT + 36} />
+      </div>
+      <At x={860} y={880} at={FRESH + 18} style={{ ...small(46, C.text), width: 900, textAlign: "right" }}>Refreshed in 65 ms, in the background.</At>
+    </Scene>
+  );
+};
+
+/* ---------- 4. recall (question, paths and lines are recall's real answer on this repo) ---------- */
+const ASK = "where do we claim the daily cap";
+const HITS = [
+  ["code", "persistent/sentry-agent/worker.js:57", "export async function claim(kv, issueId, today, cap)"],
+  ["code", "persistent/sentry-agent/worker.test.mjs:1", "production only, one run per issue, daily cap"],
+  ["note", "persistent/sentry-agent/README.md:12", "Once per issue, production only, under a daily cap."],
+];
+const FULL = 7740, FOUND = 266; // scripts/bench.py, tokens per lookup
+const Recall: React.FC = () => {
+  const f = useCurrentFrame();
+  const CUT = 142;
+  return (
+    <Scene>
+      <At y={100} at={4} out={CUT - 10} style={big(116)}>Ask.</At>
+      <At x={500} y={100} at={33} out={CUT - 10} style={big(116, C.muted)}>Don’t grep.</At>
+      <Rise at={14} out={CUT - 10} style={{ ...box, left: L, top: 310, width: W, height: 116, padding: "0 40px", display: "flex", alignItems: "center", ...code(44) }}>
+        {typed(ASK, f, 28, 62)}<Caret size={42} solid={f < 64} />
+      </Rise>
+      {HITS.map(([kind, at, text], i) => (
+        <Rise key={at} at={72 + i * 8} out={CUT - 10} style={{ position: "absolute", left: L, top: 470 + i * 158, width: W, height: 150, boxSizing: "border-box", borderBottom: `${HAIR}px solid ${C.line}` }}>
+          <div style={{ position: "absolute", left: 40, top: 40, width: 18, height: 18, background: kind === "code" ? C.steel : C.amber }} />
+          <div style={{ position: "absolute", left: 84, top: 24, ...code(34) }}>{at}</div>
+          <div style={{ position: "absolute", left: 84, top: 80, ...small(34) }}>{text}</div>
+        </Rise>
+      ))}
+
+      <At x={L - 14} y={70} at={CUT} style={{ ...big(400, C.amber), letterSpacing: "-0.06em" }}>29×</At>
+      <At x={1010} y={352} at={CUT + 12} style={big(50)}>{"more context\nto grep and read."}</At>
+      <At y={600} at={CUT + 22} style={small(42)}>Grep, then read three files</At>
+      <Hair y={666} at={CUT + 26} h={44} color={C.strong} />
+      <At y={600} at={CUT + 34} style={{ ...code(42), width: W, textAlign: "right" }}>7,740 tokens</At>
+      <At y={770} at={CUT + 40} style={small(42, C.text)}>Ask recall</At>
+      <Hair y={836} w={W * FOUND / FULL} at={CUT + 44} h={44} color={C.amber} />
+      <At y={770} at={CUT + 48} style={{ ...code(42), width: W, textAlign: "right" }}>266 tokens</At>
+      <At y={945} at={CUT + 58} style={small(34, C.faint)}>Per lookup, measured on this repo.</At>
+    </Scene>
+  );
+};
+
+/* ---------- 5. one prompt, three routes ---------- */
+const PROMPT = "fix the login its broken again and make sure it works this time";
 const CARD = [
   ["Goal", "People can log in again"],
   ["Done when", "The login test passes"],
@@ -106,260 +188,173 @@ const CARD = [
   ["Assume", "The last fix hid the real cause"],
 ];
 const LANES = [
-  { name: "scout", model: "Haiku", job: "find, read, summarize", color: C.cyan, y: 330 },
-  { name: "builder", model: "Sonnet", job: "edits from a plan, tests", color: C.violet, y: 520 },
-  { name: "main thread", model: "your model", job: "design, root cause, judgment", color: C.amber, y: 710 },
+  { name: "scout", model: "Haiku", job: "Finds, reads, sums up", color: C.steel, y: 330 },
+  { name: "builder", model: "Sonnet", job: "Edits from a plan, runs tests", color: C.amber, y: 525 },
+  { name: "main thread", model: "your model", job: "Design, root cause, judgment", color: C.text, y: 720 },
 ];
-
 const Route: React.FC = () => {
   const f = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const open = p(f, 34, 62, INOUT);
-  const go = p(f, 186, 220, INOUT);
-  const W = 1040, H = mix(open, 96, 520), CY = 595;
-  const scale = mix(go, 1, 0.64), cx = mix(go, 960, 450);
-  const right = 450 + (W * 0.64) / 2;
+  const open = p(f, 26, 52, INOUT), go = p(f, 108, 138, INOUT);
+  const CW = 1240, H = mix(open, 96, 540), CY = 600;
+  const scale = mix(go, 1, 0.62), cx = mix(go, L + CW / 2, L + (CW * 0.62) / 2);
+  const right = L + CW * 0.62, bend = 1050, lane = 1160;
   return (
     <Scene>
-      <Row y={130} style={big(76)}>
-        <Rise at={2} out={184}>A messy prompt in.</Rise>
-        <Rise at={44} out={184}><span style={{ color: C.cyan }}>A clear plan out.</span></Rise>
-      </Row>
-      <Row y={130} style={big(76)}><Rise at={202}>The right model for every step.</Rise></Row>
-
+      <At y={110} at={6} style={big(84)}>One prompt.</At>
+      <At x={770} y={110} at={126} style={big(84)}>Three routes.</At>
       <svg width={1920} height={1080} style={{ position: "absolute" }}>
         {LANES.map((l, i) => {
-          const y = l.y + 75;
-          const d = `M${right} ${CY} C ${right + 220} ${CY}, ${1190 - 220} ${y}, 1190 ${y}`;
-          const draw = p(f, 212 + i * 8, 246 + i * 8, INOUT);
-          const t = ((f - 256 - i * 9) % 42) / 42;
-          return (
-            <g key={l.name} fill="none" strokeLinecap="round">
-              <path d={d} pathLength={1} stroke={l.color} strokeWidth={14} opacity={0.13} strokeDasharray={`${draw} 2`} visibility={draw ? "visible" : "hidden"} />
-              <path d={d} pathLength={1} stroke={l.color} strokeWidth={3.5} strokeDasharray={`${draw} 2`} visibility={draw ? "visible" : "hidden"} />
-              {f > 256 + i * 9 && <path d={d} pathLength={1} stroke="#fff" strokeWidth={7} strokeDasharray="0.05 2" strokeDashoffset={-t * 0.95} opacity={Math.sin(Math.PI * t)} />}
-            </g>
-          );
+          const y = l.y + 77, draw = p(f, 132 + i * 7, 164 + i * 7, INOUT);
+          return draw > 0 && <path key={l.name} d={`M${right} ${CY} H${bend} V${y} H${lane}`} pathLength={1} fill="none" stroke={l.color} strokeWidth={3} strokeDasharray={`${draw} 2`} />;
         })}
       </svg>
-
-      <div style={{ position: "absolute", left: cx - W / 2, top: CY - H / 2, width: W, height: H, transform: `scale(${scale})`, opacity: p(f, 6, 24), overflow: "hidden", borderRadius: 26, background: C.card, border: `2px solid ${go > 0.5 ? C.violet : C.line}`, boxShadow: `0 40px 120px #0008, 0 0 90px ${C.violet}${go > 0.5 ? "33" : "14"}` }}>
-        <div style={{ ...mono, height: 94, padding: "0 40px", display: "flex", alignItems: "center", fontSize: 24, color: open > 0.5 ? C.dim : C.ink, whiteSpace: "pre", borderBottom: `2px solid ${C.line}` }}>{PROMPT}</div>
-        <div style={{ padding: "26px 40px" }}>
+      <div style={{ ...box, left: cx - CW / 2, top: CY - H / 2, width: CW, height: H, transform: `scale(${scale})`, opacity: p(f, 10, 26), overflow: "hidden" }}>
+        <div style={{ ...code(28, open > 0.5 ? C.muted : C.text), height: 92, padding: "0 40px", display: "flex", alignItems: "center", background: C.raised, borderBottom: `${HAIR}px solid ${C.strong}` }}>{PROMPT}</div>
+        <div style={{ padding: "28px 40px" }}>
           {CARD.map(([k, v], i) => (
-            <Rise key={k} at={58 + i * 15} style={{ display: "flex", alignItems: "baseline", height: 74 }}>
-              <span style={{ ...mono, fontSize: 27, width: 240, color: C.cyan }}>{k}</span>
-              <span style={{ ...sans, fontSize: 40, fontWeight: 550, color: C.ink }}>{v}</span>
+            <Rise key={k} at={46 + i * 9} style={{ display: "flex", alignItems: "baseline", height: 78 }}>
+              <span style={{ ...code(30, C.muted), width: 290 }}>{k}</span>
+              <span style={{ ...small(44, C.text), fontWeight: 550 }}>{v}</span>
             </Rise>
           ))}
         </div>
       </div>
-
-      {LANES.map((l, i) => {
-        const s = spring({ frame: f - 236 - i * 8, fps, config: { damping: 22, stiffness: 160 } });
-        return (
-          <div key={l.name} style={{ position: "absolute", left: 1190, top: l.y, width: 600, height: 150, boxSizing: "border-box", padding: "27px 36px", borderRadius: 20, background: C.card, border: `2px solid ${l.color}88`, boxShadow: `0 0 70px ${l.color}22, inset 6px 0 0 ${l.color}`, opacity: Math.min(1, s), transform: `translateX(${(1 - s) * 60}px)` }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-              <span style={big(42)}>{l.name}</span>
-              <span style={{ ...small(32, l.color), fontWeight: 600 }}>{l.model}</span>
-            </div>
-            <div style={{ ...small(31), marginTop: 6 }}>{l.job}</div>
+      {LANES.map((l, i) => (
+        <Rise key={l.name} at={156 + i * 8} style={{ ...box, left: lane, top: l.y, width: L + W - lane, height: 154, padding: "26px 34px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+            <span style={{ ...big(38), display: "flex", alignItems: "center", gap: 20 }}>
+              <span style={{ width: 18, height: 18, boxSizing: "border-box", background: i < 2 ? l.color : undefined, border: `3px solid ${l.color}` }} />{l.name}
+            </span>
+            <span style={small(34, l.color)}>{l.model}</span>
           </div>
-        );
-      })}
-
-      <Row y={945} style={{ ...small(42, C.ink), fontWeight: 550, gap: 54 }}>
-        <Rise at={270}>One turn to route.</Rise>
-        <Rise at={286}>Three skills max.</Rise>
-        <Rise at={302}>Cheapest capable model.</Rise>
-      </Row>
+          <div style={{ ...small(32), marginTop: 8, paddingLeft: 38 }}>{l.job}</div>
+        </Rise>
+      ))}
+      <At y={945} at={196} style={small(46, C.text)}>The cheapest model that can do it.</At>
     </Scene>
   );
 };
 
-/* ---------- 4. recall (question, paths and lines are recall's real answer on this repo) ---------- */
-const ASK = "where do we claim the daily cap";
-const HITS = [
-  { kind: "code", at: "persistent/sentry-agent/worker.js:57", text: "export async function claim(kv, issueId, today, cap)", color: C.cyan },
-  { kind: "code", at: "persistent/sentry-agent/worker.test.mjs:1", text: "production only, one run per issue, daily cap", color: C.cyan },
-  { kind: "note", at: "persistent/sentry-agent/README.md:12", text: "Once per issue, production only, under a daily cap.", color: C.violet },
-];
-const Recall: React.FC = () => {
+/* ---------- 6. garbage collector ---------- */
+const MONTHS = ["2026-06", "2026-07", "2026-08"];
+const FINDS = [["Duplicate notes", "Listed"], ["Dead links", "Listed"], ["Your files", "Asks first"]];
+const Clean: React.FC = () => {
   const f = useCurrentFrame();
-  const { fps } = useVideoConfig();
   return (
     <Scene>
-      <Row y={92} style={small(42)}><Rise at={0}>Your agent asks recall first.</Rise></Row>
-      <Rise at={4} style={{ position: "absolute", left: 310, top: 175, width: 1300, height: 108, borderRadius: 24, padding: 3, boxSizing: "border-box", background: GRADIENT, boxShadow: `0 0 90px ${C.cyan}22` }}>
-        <div style={{ ...mono, height: "100%", borderRadius: 21, background: C.card, display: "flex", alignItems: "center", padding: "0 40px", fontSize: 42, color: C.ink, whiteSpace: "pre" }}>
-          {typed(ASK, f, 14, 48)}<Caret size={42} solid={f < 50} />
-        </div>
-      </Rise>
-      {HITS.map((h, i) => {
-        const s = spring({ frame: f - 56 - i * 7, fps, config: { damping: 20, stiffness: 220 } });
+      <At y={110} at={6} style={big(84)}>It cleans up after itself.</At>
+      <div style={{ position: "absolute", left: L, top: 262, ...code(40, C.muted), opacity: p(f, 14, 22) }}>
+        {typed("/amanu-intelligence:gc", f, 18, 44)}<Caret size={38} solid={f < 46} />
+      </div>
+      {MONTHS.map((m, c) => {
+        const x = L + c * 560, fold = p(f, 62 + c * 8, 92 + c * 8, INOUT);
         return (
-          <div key={h.at} style={{ position: "absolute", left: 310, top: 315 + i * 146, width: 1300, height: 128, boxSizing: "border-box", padding: "20px 40px", borderRadius: 18, background: C.card, border: `2px solid ${C.line}`, boxShadow: `inset 6px 0 0 ${h.color}`, opacity: Math.min(1, s), transform: `translateY(${(1 - s) * 44}px)` }}>
-            <div style={{ ...mono, fontSize: 32, fontWeight: 600, color: C.ink }}>
-              <span style={{ color: h.color, display: "inline-block", width: 116 }}>{h.kind}</span>{h.at}
-            </div>
-            <div style={{ ...small(30), marginTop: 8, paddingLeft: 116 }}>{h.text}</div>
-          </div>
+          <React.Fragment key={m}>
+            {[3, 7, 11, 14, 18, 22, 27].map((d, i) => (
+              <div key={d} style={{ position: "absolute", left: x, top: 385 + i * 52 * (1 - fold), ...code(28, C.faint), opacity: p(f, 10 + i * 2, 30 + i * 2) * (1 - p(fold, 0.55, 1, Easing.linear)) }}>
+                {`.sessions/${m}-${String(d).padStart(2, "0")}.md`}
+              </div>
+            ))}
+            <At x={x} y={375} at={84 + c * 8} style={code(40, C.amber)}>{`${m}.md`}</At>
+            <At x={x} y={440} at={90 + c * 8} style={small(36)}>One digest for the month</At>
+            <Hair x={x} y={585} w={480} at={104 + c * 6} />
+            <At x={x} y={610} at={108 + c * 6} style={small(42, C.text)}>{FINDS[c][0]}</At>
+            <At x={x} y={668} at={112 + c * 6} style={small(38)}>{FINDS[c][1]}</At>
+          </React.Fragment>
         );
       })}
-      <Row y={795} style={big(88)}><Rise at={88}>Find it without re-reading it.</Rise></Row>
-      <Row y={930} style={small(40)}><Rise at={112}>Notes, sessions and code. About 50 ms on our own repo.</Rise></Row>
+      <At y={885} at={112} style={small(46, C.text)}>It only writes inside .amanu/</At>
     </Scene>
   );
 };
 
-/* ---------- 5. the turn, then the night shift ---------- */
-const Turn: React.FC = () => (
+/* ---------- 7. bundled skills ---------- */
+const SKILLS = [
+  "code-review", "coding-standards", "compress", "design-system", "frontend-a11y", "frontend-design-direction",
+  "frontend-patterns", "goal", "plan", "ponytail", "ponytail-review", "preserve",
+  "prompt-optimizer", "resume", "security-review", "seo", "tdd-workflow", "video-editing",
+];
+const Skills: React.FC = () => (
   <Scene>
-    <Row y={470} style={big(118)}><Rise at={4} out={50}>That’s development.</Rise></Row>
-    <Row y={470} style={big(118)}><Rise at={62}>Now, maintenance.</Rise></Row>
+    <At x={L - 14} y={150} at={0} style={{ ...big(440, C.amber), letterSpacing: "-0.06em" }}>18</At>
+    <At y={690} at={8} style={big(66)}>{"skills\nincluded."}</At>
+    {SKILLS.map((s, i) => {
+      const x = i < 9 ? 900 : 1390, y = 210 + (i % 9) * 74;
+      return <At key={s} x={x} y={y} at={8 + (i % 9) * 2 + (i < 9 ? 0 : 6)} style={code(30)}>{s}</At>;
+    })}
   </Scene>
 );
 
+/* ---------- 8. alert to pull request ---------- */
 const STEPS = [
-  { name: "Alert", job: "production error", color: C.red, on: 14 },
-  { name: "Worker", job: "checks it, starts the job", color: C.cyan, on: 92 },
-  { name: "Agent", job: "runs Claude, read-only", color: C.violet, on: 130 },
-  { name: "Pull request", job: "ready for review", color: C.amber, on: 168 },
+  { name: "Alert", job: "Production error", color: C.danger, on: 14 },
+  { name: "Worker", job: "Checks it, starts the job", color: C.steel, on: 74 },
+  { name: "Agent", job: "Runs Claude, read-only", color: C.steel, on: 100 },
+  { name: "Pull request", job: "Ready for review", color: C.amber, on: 126 },
 ];
 const Night: React.FC = () => {
   const f = useCurrentFrame();
-  const NW = 395, GAP = 60, X0 = 80, Y = 470, NH = 190;
-  const grow = p(f, 208, 238, INOUT);
-  const fade = 1 - p(f, 200, 216, INOUT);
-  const x4 = X0 + 3 * (NW + GAP);
+  const NW = 364, GAP = 48, Y = 440, NH = 190;
+  const grow = p(f, 158, 186, INOUT), fade = 1 - p(f, 150, 164, INOUT);
+  const x4 = L + 3 * (NW + GAP);
   return (
     <Scene>
-      <Row y={190} style={big(76)}>
-        <Rise at={4} out={136}>An error hits production.</Rise>
-        <Rise at={40} out={136}><span style={{ color: C.dim }}>You’re asleep.</span></Rise>
-      </Row>
-      <Row y={190} style={big(76)}><Rise at={152}>You wake up to a pull request.</Rise></Row>
-
+      <At y={110} at={4} out={108} style={big(84)}>An error hits production.</At>
+      <At y={230} at={34} out={108} style={big(84, C.muted)}>You’re asleep.</At>
+      <At y={110} at={122} style={big(84)}>You wake up to</At>
+      <At y={230} at={128} style={big(84, C.amber)}>a pull request.</At>
       {STEPS.map((s, i) => {
-        const x = X0 + i * (NW + GAP);
-        const on = p(f, s.on, s.on + 14);
-        const pulse = i === 0 ? 0.5 + 0.5 * Math.sin((f - 14) / 4.5) : 0;
-        const travel = i < 3 ? p(f, STEPS[i + 1].on - 22, STEPS[i + 1].on, INOUT) : 0;
+        const x = L + i * (NW + GAP), on = p(f, s.on, s.on + 14);
         return (
           <React.Fragment key={s.name}>
-            {i < 3 && (
-              <div style={{ position: "absolute", left: x + NW, top: Y + NH / 2 - 2, width: GAP, height: 4, background: C.line, opacity: fade * p(f, 10, 30) }}>
-                <div style={{ width: `${travel * 100}%`, height: "100%", background: STEPS[i + 1].color, boxShadow: `0 0 24px 4px ${STEPS[i + 1].color}` }} />
-              </div>
-            )}
+            {i < 3 && <div style={{ position: "absolute", left: x + NW, top: Y + NH / 2 - 1, width: GAP * p(f, STEPS[i + 1].on - 20, STEPS[i + 1].on, INOUT), height: 3, background: STEPS[i + 1].color, opacity: fade }} />}
             {(i < 3 || grow === 0) && (
-              <div style={{ position: "absolute", left: x, top: Y, width: NW, height: NH, boxSizing: "border-box", padding: "46px 32px", borderRadius: 22, background: C.card, border: `2px solid ${on > 0.4 ? s.color : C.line}`, boxShadow: `0 0 ${50 + pulse * 60}px ${s.color}${on > 0.4 ? "44" : "00"}`, opacity: p(f, 6 + i * 4, 26 + i * 4) * mix(on, 0.45, 1) * (i < 3 ? fade : 1) }}>
-                <div style={{ ...big(40), display: "flex", alignItems: "center", gap: 16 }}>
-                  <span style={{ width: 16, height: 16, borderRadius: 8, background: on > 0.4 ? s.color : C.line }} />{s.name}
-                </div>
-                <div style={{ ...small(28), marginTop: 12, whiteSpace: "nowrap" }}>{s.job}</div>
+              <div style={{ ...box, left: x, top: Y, width: NW, height: NH, padding: "46px 30px", borderColor: on > 0.4 ? s.color : C.line, opacity: p(f, 6 + i * 4, 26 + i * 4) * mix(on, 0.5, 1) * (i < 3 ? fade : 1) }}>
+                <div style={{ ...big(36), display: "flex", alignItems: "center", gap: 16 }}><span style={{ width: 18, height: 18, background: on > 0.4 ? s.color : C.strong }} />{s.name}</div>
+                <div style={{ ...small(28), marginTop: 12 }}>{s.job}</div>
               </div>
             )}
           </React.Fragment>
         );
       })}
-      <Row y={730} style={{ ...mono, fontSize: 34, color: C.red }}><Rise at={22} out={194}>TypeError: cart.total is undefined</Rise></Row>
-
+      <At y={700} at={22} out={146} style={code(38, C.danger)}>TypeError: cart.total is undefined</At>
       {grow > 0 && (
-        <div style={{ position: "absolute", left: mix(grow, x4, 310), top: mix(grow, Y, 400), width: mix(grow, NW, 1300), height: mix(grow, NH, 280), boxSizing: "border-box", borderRadius: 26, background: C.card, border: `2px solid ${C.amber}`, boxShadow: `0 50px 140px #000a, 0 0 120px ${C.amber}2e`, overflow: "hidden" }}>
-          <div style={{ ...big(40), position: "absolute", left: 32, top: 46, display: "flex", alignItems: "center", gap: 16, opacity: 1 - p(f, 209, 219, Easing.linear) }}>
-            <span style={{ width: 16, height: 16, borderRadius: 8, background: C.amber }} />Pull request
-          </div>
-          <div style={{ position: "absolute", left: 56, top: 54, width: 1190, opacity: p(f, 220, 238) }}>
-            <div style={{ ...big(48), whiteSpace: "pre" }}>Fix: TypeError: cart.total is undefined</div>
-            <div style={{ display: "flex", alignItems: "center", gap: 26, marginTop: 40, ...small(34) }}>
-              <span style={{ padding: "8px 28px", borderRadius: 40, background: C.cyan, color: "#0b1020", fontWeight: 700 }}>Open</span>
-              Waiting for your review
+        <div style={{ ...box, left: mix(grow, x4, L), top: Y, width: mix(grow, NW, W), height: mix(grow, NH, 290), borderColor: C.amber, overflow: "hidden" }}>
+          <div style={{ position: "absolute", left: 56, top: 60, opacity: p(f, 174, 192) }}>
+            <div style={big(54)}>Fix: TypeError: cart.total is undefined</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 28, marginTop: 44, ...small(38) }}>
+              <span style={{ padding: "8px 28px", background: C.amber, color: C.bg, fontWeight: 700 }}>Open</span>Waiting for your review
             </div>
           </div>
         </div>
       )}
-      <Row y={790} style={{ ...big(66), gap: 60 }}>
-        <Rise at={228}>Never merges.</Rise>
-        <Rise at={242}>Never deploys.</Rise>
-        <Rise at={256}><span style={{ color: C.amber }}>You review.</span></Rise>
-      </Row>
+      {["Never merges.", "Never deploys.", "You review."].map((t, i) => (
+        <At key={t} x={L + i * 560} y={830} at={188 + i * 12} style={big(54, i < 2 ? C.muted : C.text)}>{t}</At>
+      ))}
     </Scene>
   );
 };
 
-/* ---------- 6. one loop ---------- */
-const LOOP = "M960 400 C 1110 170, 1440 170, 1440 400 S 1110 630, 960 400 C 810 170, 480 170, 480 400 S 810 630, 960 400";
+/* ---------- 9. one loop ---------- */
+const LEFT = "M960 370 C 810 140, 480 140, 480 370 S 810 600, 960 370";
+const RIGHT = "M960 370 C 1110 140, 1440 140, 1440 370 S 1110 600, 960 370";
 const Loop: React.FC = () => {
   const f = useCurrentFrame();
-  const draw = p(f, 6, 70, INOUT);
-  const flash = p(f, 66, 74) * (1 - p(f, 74, 110));
-  const run = (f - 74) / 90;
+  const a = p(f, 8, 46, Easing.in(Easing.sin)), b = p(f, 46, 87, Easing.out(Easing.sin));
+  const run = ((f - 87) / 80) * 2; // laps the left half on 0–1, the right half on 1–2
   return (
     <Scene>
       <svg width={1920} height={1080} style={{ position: "absolute" }}>
-        <defs>
-          <linearGradient id="g" gradientUnits="userSpaceOnUse" x1={480} x2={1440} y1={0} y2={0}>
-            <stop offset="0" stopColor={C.cyan} /><stop offset="0.5" stopColor={C.violet} /><stop offset="1" stopColor={C.amber} />
-          </linearGradient>
-        </defs>
-        <g fill="none" stroke="url(#g)" strokeLinecap="round">
-          <path d={LOOP} pathLength={1} strokeWidth={44} opacity={0.1 + flash * 0.25} strokeDasharray={`${draw} 2`} />
-          <path d={LOOP} pathLength={1} strokeWidth={10 + flash * 5} strokeDasharray={`${draw} 2`} />
-          {f > 74 && [0, 0.5].map((o) => (
-            <path key={o} d={LOOP} pathLength={1} stroke="#fff" strokeWidth={8} opacity={0.9 * p(f, 74, 90)} strokeDasharray="0.03 0.97" strokeDashoffset={-(run + o)} />
-          ))}
+        <g fill="none" strokeWidth={8}>
+          {a > 0 && <path d={LEFT} pathLength={1} stroke={C.steel} strokeDasharray={`${a} 2`} />}
+          {b > 0 && <path d={RIGHT} pathLength={1} stroke={C.amber} strokeDasharray={`${b} 2`} />}
+          {f > 87 && <path d={run % 2 < 1 ? LEFT : RIGHT} pathLength={1} stroke={C.text} strokeWidth={8} strokeDasharray="0.06 2" strokeDashoffset={-(run % 1) * 0.94} />}
         </g>
       </svg>
-      <Rise at={44} style={{ position: "absolute", left: 480, width: 400, top: 374, textAlign: "center", ...small(36, C.cyan), fontWeight: 600 }}>route, recall, build</Rise>
-      <Rise at={24} style={{ position: "absolute", left: 1040, width: 400, top: 374, textAlign: "center", ...small(36, C.amber), fontWeight: 600 }}>alert, fix, review</Rise>
-      <Row y={690} style={big(80, C.dim)}><Rise at={12}>Development and maintenance.</Rise></Row>
-      <Row y={800} style={big(132)}><Rise at={72}>One loop.</Rise></Row>
-    </Scene>
-  );
-};
-
-/* ---------- 7. console, real captures ---------- */
-const Console: React.FC = () => {
-  const f = useCurrentFrame();
-  const t = p(f, 4, 64);
-  const shots = [["recall-empty.png", 0], ["recall.png", 62], ["stack.png", 142]] as const;
-  return (
-    <Scene>
-      <Row y={62} style={big(66)}><Rise at={0}>Meet the console.</Rise></Row>
-      <div style={{ position: "absolute", left: 296, top: 182, width: 1328, height: 747, opacity: p(f, 6, 30), transform: `perspective(2200px) translateY(${(1 - t) * 190}px) rotateX(${(1 - t) * 38}deg) scale(${mix(t, 0.86, 1) + f * 0.00006})`, borderRadius: 22, overflow: "hidden", border: `2px solid ${C.line}`, boxSizing: "border-box", boxShadow: `0 60px 160px #000c, 0 0 140px ${C.violet}30` }}>
-        {shots.map(([src, at]) => (
-          <Img key={src} src={staticFile(src)} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: at ? p(f, at, at + 14, INOUT) : 1 }} />
-        ))}
-      </div>
-      <Row y={972} style={{ ...small(42, C.ink), fontWeight: 550, gap: 28 }}>
-        <Rise at={74}>Runs on your machine.</Rise>
-        <Rise at={96}>Sends nothing anywhere.</Rise>
-      </Row>
-    </Scene>
-  );
-};
-
-/* ---------- 8. audit ---------- */
-const Audit: React.FC = () => (
-  <Scene>
-    <Row y={430} style={big(76, C.dim)}><Rise at={2}>The audit reads how you use Claude Code.</Rise></Row>
-    <Row y={550} style={big(76)}><Rise at={28}>Then shows which settings <span style={{ color: C.amber }}>waste tokens.</span></Rise></Row>
-  </Scene>
-);
-
-/* ---------- 9. one command ---------- */
-const Command: React.FC = () => {
-  const f = useCurrentFrame();
-  return (
-    <Scene>
-      <Row y={225} style={small(52)}><Rise at={0}>One command.</Rise></Row>
-      <Row y={400} style={{ ...big(172), gap: 0 }}>
-        <span style={{ color: C.cyan }}>$ </span>{typed("bash setup.sh", f, 10, 36)}<Caret size={150} solid={f < 38} />
-      </Row>
-      <Row y={735} style={{ ...big(72), gap: 60 }}>
-        <Rise at={44}>Free.</Rise><Rise at={54}>MIT.</Rise><Rise at={64}><span style={{ color: C.cyan }}>Yours.</span></Rise>
-      </Row>
+      <Rise at={20} style={{ position: "absolute", left: 500, width: 400, top: 344, textAlign: "center", ...small(38, C.steel) }}>route, recall, build</Rise>
+      <Rise at={52} style={{ position: "absolute", left: 1020, width: 400, top: 344, textAlign: "center", ...small(38, C.amber) }}>alert, fix, review</Rise>
+      <Rise at={12} style={{ position: "absolute", left: 0, width: 1920, top: 670, textAlign: "center", ...big(80, C.muted) }}>Development and maintenance.</Rise>
+      <Rise at={85} style={{ position: "absolute", left: 0, width: 1920, top: 780, textAlign: "center", ...big(144) }}>One loop.</Rise>
     </Scene>
   );
 };
@@ -367,46 +362,27 @@ const Command: React.FC = () => {
 /* ---------- 10. end card ---------- */
 const End: React.FC = () => (
   <Scene hold>
-    <Row y={335}><Rise at={0}><Wordmark size={140} /></Rise></Row>
-    <Row y={560} style={{ ...mono, fontSize: 42, color: C.ink }}><Rise at={14}>github.com/Amanuel2x/amanu-intelligence</Rise></Row>
-    <Row y={675} style={small(44)}><Rise at={28}>Star it if you ship something cool.</Rise></Row>
+    <At y={225} at={0} style={{ ...big(142), width: W }}>Amanu Intelligence</At>
+    <Hair y={450} at={8} />
+    <At y={495} at={14} style={code(46)}>github.com/Amanuel2x/amanu-intelligence</At>
+    <At y={495} at={14} style={{ ...code(46, C.muted), width: W, textAlign: "right" }}>1.0</At>
+    <At y={760} at={30} style={big(100)}>Free.</At>
+    <At x={530} y={760} at={48} style={big(100, C.amber)}>MIT licensed.</At>
+    <At x={1370} y={760} at={114} style={big(100)}>Yours.</At>
   </Scene>
 );
 
-/* ---------- timeline ---------- */
+/* ---------- timeline (Sound.tsx and SOUND.md use the same film frames) ---------- */
 const SCENES: [React.FC, number][] = [
-  [ColdOpen, 195], [Reveal, 120], [Route, 375], [Recall, 210], [Turn, 120], [Night, 330], [Loop, 180], [Console, 225], [Audit, 105], [Command, 120], [End, 120],
+  [ColdOpen, 195], [Title, 135], [State, 330], [Recall, 270], [Route, 285], [Clean, 195], [Skills, 105], [Night, 285], [Loop, 180], [End, 180],
 ];
 const TOTAL = SCENES.reduce((n, [, d]) => n + d, 0);
-const startOf = (S: React.FC) => SCENES.slice(0, SCENES.findIndex(([x]) => x === S)).reduce((n, [, d]) => n + d, 0);
-
-/** One sky behind the whole film. Night falls on "Now, maintenance." and lifts as the loop closes. */
-const Sky: React.FC = () => {
-  const f = useCurrentFrame();
-  const night = p(f, startOf(Turn) + 44, startOf(Turn) + 115, INOUT) * (1 - p(f, startOf(Loop) + 20, startOf(Loop) + 90, INOUT));
-  const dawn = p(f, startOf(ColdOpen) + 80, startOf(Reveal) + 40, INOUT);
-  return (
-    <AbsoluteFill style={{ background: "#05070f" }}>
-      <AbsoluteFill style={{ opacity: dawn * (1 - night), background: "linear-gradient(135deg, #0b1020, #131a35)" }} />
-      <AbsoluteFill style={{ opacity: dawn * (1 - night * 0.75), transform: `translateY(${night * 260}px)`, background: `radial-gradient(1300px 420px at 50% 108%, ${C.violet}30, ${C.violet}14 32%, ${C.violet}06 52%, transparent 72%)` }} />
-      <svg width={1920} height={1080} style={{ position: "absolute", opacity: night }}>
-        {Array.from({ length: 110 }, (_, i) => {
-          const r = (k: number) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
-          return <circle key={i} cx={r(1) * 1920} cy={r(2) * 1080 - night * 20} r={0.8 + r(3) * 1.5} fill={C.ink} opacity={0.2 + 0.4 * r(4) + 0.2 * Math.sin(f / 22 + i)} />;
-        })}
-      </svg>
-    </AbsoluteFill>
-  );
-};
 
 const Film: React.FC = () => (
-  <AbsoluteFill>
-    <Sky />
+  <AbsoluteFill style={{ background: C.bg }}>
     {SCENES.map(([S, d], i) => (
-      <Sequence key={i} from={startOf(S)} durationInFrames={d}><S /></Sequence>
+      <Sequence key={i} from={SCENES.slice(0, i).reduce((n, [, x]) => n + x, 0)} durationInFrames={d}><S /></Sequence>
     ))}
-    {/* fixed grain: hides banding in the dark gradients and costs almost no bitrate */}
-    <AbsoluteFill style={{ backgroundImage: `url(${staticFile("grain.png")})`, opacity: 0.035, mixBlendMode: "overlay" }} />
     <Sound />
   </AbsoluteFill>
 );
