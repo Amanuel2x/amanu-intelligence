@@ -23,6 +23,7 @@
 
 <p align="center">
   <a href="#install">Install</a> ·
+  <a href="#where-it-runs">Where it runs</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
   <a href="#whats-inside">What's inside</a> ·
   <a href="#the-stack">Stack</a> ·
@@ -56,6 +57,26 @@ You can also paste [SETUP_PROMPT.md](SETUP_PROMPT.md) into a new session and let
 - **Remembers.** Recall indexes your notes, session logs and code. The agent asks it first and gets back a few cited lines.
 - **Audits.** It reads how you use Claude Code, on your machine, and tells you which settings waste tokens.
 - **Maintains.** A Sentry error becomes a pull request while you sleep. It never merges and never deploys.
+
+## Where it runs
+
+It is an add-on to Claude Code. You keep prompting the way you do now and the plugin works inside the session.
+
+| Where | What you do | Console |
+|---|---|---|
+| Terminal | Prompt as usual. Slash commands are there if you want them. | Opens in your browser |
+| Desktop app | Same | Opens in the side panel |
+| Web and mobile | See the note below | Not available. Ask for recall or audit and you get text. |
+
+The slash commands are `/amanu-intelligence:skill-chooser`, `:recall`, `:audit` and `:console`.
+
+**First run.** The first session after install sets `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` in `~/.claude/settings.json`, so subagents stop inheriting your top model. It only does this when the value is not set yet. It backs the file up first and tells you what it did. Set `AMANU_NO_TUNE=1` before that session to skip it. Everything else in the tune-up goes through `/amanu-intelligence:audit`, which asks before it changes anything.
+
+**Web and mobile.** Those sessions run in the cloud, and the Claude Code docs say cloud sessions do not add the plugin marketplaces a repo lists. Skills inside a repo do carry over. To get the chooser there, copy it into the repo you work on and commit it. This path has not been tested yet.
+
+```bash
+mkdir -p .claude/skills && cp -R path/to/amanu-intelligence/skills/skill-chooser .claude/skills/
+```
 
 ## Benchmarks
 
