@@ -638,15 +638,18 @@ export const register: Register = (on, options) => {
 
   // tool.run comes after the permission check, so the person's own rules still decide
   on('tool.run', { tool: 'mcp__amanu-intelligence__recall' }, async ($, e) => {
+    // A call that throws here leaves the tool with no answer at all, so a slow or missing Python is said instead
+    const search = async (args: string[]) => $.process.run(['python3', `${$.plugin.root}/amanu/recall.py`, args[0] ?? '', '--root', await $.session.root(), ...args.slice(1)], { timeoutMs: 28_000 })
+      .catch((err: unknown) => ({ exitCode: 1, stdout: '', stderr: `It took too long or could not start. ${String(err).slice(0, 200)}` }))
     const { questions, ...input } = e as unknown as { questions?: unknown; exact?: unknown; path?: unknown; glob?: unknown; ignoreCase?: unknown; context?: unknown }
     if (typeof input.exact === 'string' && input.exact !== '') {
       const args = asRecall('Grep', { pattern: input.exact, output_mode: 'content', path: input.path, glob: input.glob, '-i': input.ignoreCase, '-C': input.context }, '') ?? []
-      const ran = await $.process.run(['python3', `${$.plugin.root}/amanu/recall.py`, args[0] ?? '', '--root', await $.session.root(), ...args.slice(1)])
+      const ran = await search(args)
       return { result: ran.exitCode === 0 ? ran.stdout.trim() : `Recall could not search that. ${ran.exitCode === 4 ? 'The pattern took too long.' : ran.stderr.trim().slice(-300)} Run grep in Bash for it.` }
     }
     const asked = Array.isArray(questions) ? questions.filter((q): q is string => typeof q === 'string' && q.trim() !== '').slice(0, 4) : []
     if (asked.length === 0) return { result: 'Pass questions, or exact.' }
-    const ran = await $.process.run(['python3', `${$.plugin.root}/amanu/recall.py`, 'query', '--source', '--root', await $.session.root(), '--', ...asked])
+    const ran = await search(['query', '--source', '--', ...asked])
 
     return { result: ran.exitCode === 0 ? ran.stdout.trim() || 'No hits. Try other words, or pass exact.' : `Recall did not run. Use grep in Bash. ${ran.stderr.trim().slice(-300)}` }
   })
