@@ -13,6 +13,8 @@ The ECC commands `plan` and `code-review` were moved to `skills/<name>/SKILL.md`
 
 The `resume`, `compress` and `preserve` skills are this project's own, adapted and modified from CPR (https://github.com/EliaAlberti/cpr-compress-preserve-resume, MIT).
 
+`hooks/vendor/gateguard.ts` is copied from ECC's GateGuard hook, which credits https://github.com/zunoworks/gateguard. The rules in `hooks/guard.ts` are this project's own.
+
 ## Upstream credits inside ECC
 
 These ECC skills name an earlier source. ECC distributes them; the credit is kept here.
