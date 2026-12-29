@@ -7,6 +7,8 @@ import type { Audit, Usage as Habits, Act, Hit, Lookups, Packed, Past, Savings, 
 import { k, usd } from './format'
 import { memory, note, refusal } from './guard'
 import { asRecall, isElsewhere } from './lookup'
+import { add, next as nextStep, NO_WORK } from './next'
+import type { Step } from './next'
 
 const PANE = 'amanu'
 const PORT = '4747'
@@ -53,6 +55,8 @@ const usage = atom({ plugin: 'amanu-intelligence', key: 'usage' } as const, NO_U
 const NO_LIVE = { cost: 0, paid: 0, would: 0, replies: 0 }
 const live = atom({ plugin: 'amanu-intelligence', key: 'live' } as const, NO_LIVE, { shape: 'live-1' })
 const goal = atom({ plugin: 'amanu-intelligence', key: 'goal' } as const, '')
+const work = atom({ plugin: 'amanu-intelligence', key: 'work' } as const, NO_WORK, { shape: 'work-1' })
+const skipped = atom({ plugin: 'amanu-intelligence', key: 'skipped' } as const, '')
 const isWorking = atom({ plugin: 'amanu-intelligence', key: 'isWorking' } as const, false)
 const isHidden = atom({ plugin: 'amanu-intelligence', key: 'isHidden' } as const, false)
 const isServing = atom({ plugin: 'amanu-intelligence', key: 'isServing' } as const, false)
@@ -373,7 +377,10 @@ async function picture($: EngineInterface): Promise<string> {
 }
 
 async function serve($: EngineInterface): Promise<void> {
-  if (await read($, isServing)) return
+  if (await read($, isServing)) {
+    await $.process.run(['python3', '-m', 'webbrowser', `http://127.0.0.1:${PORT}`]).catch(() => undefined)
+    return
+  }
   await update($, isServing, () => true)
   try {
     const child = $.process.spawn({
@@ -388,6 +395,44 @@ async function serve($: EngineInterface): Promise<void> {
     $.ui.toast('The console could not start. Is Python 3 installed?')
   }
   await update($, isServing, () => false)
+}
+
+/** What to offer now, or null while Claude works and after it was taken or skipped. */
+async function offer($: EngineInterface): Promise<Step | null> {
+  const list = await read($, acts)
+  if ((await read($, isWorking)) || list.some(isRunning)) return null
+  const room = await read($, context)
+  const step = nextStep(await read($, work), room.window > 0 ? (100 * room.tokens) / room.window : 0, list.length === 0 && (await read($, goal)) === '')
+  return step?.id === (await read($, skipped)) ? null : step
+}
+
+/** Does the step. A press sends the prompt itself, so a draft in the box stays as it is. */
+async function take($: EngineInterface, step: Step): Promise<void> {
+  await update($, skipped, () => step.id)
+  try {
+    if (step.prompt !== null) {
+      await $.prompt.submit({ text: step.prompt, asUser: true, consent: `Pressed ${step.label}` })
+      if (step.id.startsWith('passed')) await update($, work, () => NO_WORK)
+      return
+    }
+  } catch {
+    await update($, skipped, () => '')
+    $.ui.toast('That did not send. Try again when Claude is idle.')
+    return
+  }
+  // not awaited, compacting can outlast the time a press may take
+  void $.session.compact({}).then(done => { if ('skip' in done && done.skip) $.ui.toast(done.skip) }, () => { $.ui.toast('That did not start. Type /compact.') })
+}
+
+/** Closes the rows of agents that ended without saying so, such as one that was stopped. */
+async function settle($: EngineInterface): Promise<void> {
+  try {
+    const running = new Set((await $.agent.list()).filter(a => ['running', 'idle', 'pending', 'waiting'].includes(a.status)).map(a => a.id))
+    const now = await $.clock.now()
+    await update($, acts, list => list.map(a => (a.kind === 'agent' && a.seconds === null && !running.has(a.id) ? { ...a, now: '', seconds: Math.round((now - a.at) / 1000) } : a)))
+  } catch {
+    // the rows wait for the next turn
+  }
 }
 
 type Table = ElementTable
@@ -448,10 +493,10 @@ function pulse($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve'
 function parts(Box: Table['Box'], Button: Table['Button'], Text: Table['Text'], isTerminal: boolean) {
   return {
     Rule: () => (isTerminal ? null : <Box width="100%" height={0.06} backgroundColor={C.line} />),
-    Chip: (key: string, label: string, onPress: () => unknown, isOn = false) => (
+    Chip: (key: string, label: string, onPress: () => unknown, isOn = false, pad = 1.5) => (
       <Button key={key} label={label} plain onPress={async () => { await onPress() }}>
         <Box
-          key={`${key}-face`} paddingX={1.5} paddingY={isTerminal ? 0 : 0.5}
+          key={`${key}-face`} paddingX={pad} paddingY={isTerminal ? 0 : 0.5}
           backgroundColor={isOn ? C.amber : C.surface}
           {...(isOn ? {} : { hover: { backgroundColor: C.strong } })}
         >
@@ -511,6 +556,11 @@ export const register: Register = (on, options) => {
       isConcurrencySafe: true,
     }).catch(() => undefined) // without it the recall skill still works
     await update($, isServing, () => false)
+    await update($, isWorking, () => false)
+    await update($, usage, u => (u.status === 'busy' ? { ...u, status: 'idle' as const } : u))
+    await update($, search, q => (q.status === 'busy' ? IDLE : q))
+    if ((await read($, tab)) === 'usage') void habits($)
+    void settle($)
     // a reload can leave calls that will never be closed
     await update($, acts, list => list.map(a => (a.calls.length > 0 ? { ...a, calls: [] } : a)))
     measuredAt = await $.clock.now()
@@ -596,7 +646,14 @@ export const register: Register = (on, options) => {
     const input = e as unknown as Record<string, unknown>
     const call = { tool: e.tool as string, input, root: await $.session.root(), cwd: await $.session.cwd() }
     const why = seen && await refusal(seen, call, path => $.fs.exists(path))
-    if (why) return { deny: why }
+    if (why) {
+      // the stop stands even when its row cannot be drawn
+      void $.clock.now().then(at => {
+        const act: Act = { id: e.tool_use_id, kind: 'guard', name: 'Stopped', detail: clip(input.command ?? input.file_path ?? input.notebook_path), model: '', count: 1, kept: 0, found: null, spots: [why.replace('[Amanu guard] ', '')], calls: [], now: '', at, seconds: 0 }
+        return update($, acts, list => [...list, act].slice(-60))
+      }).catch(() => undefined)
+      return { deny: why }
+    }
     const begun = begin($, e.tool_use_id, e.tool, e.agentId, input) // not awaited, so the call never waits for the drawing
     let output: string | undefined
     try {
@@ -604,6 +661,8 @@ export const register: Register = (on, options) => {
       if (ran.deny === undefined) {
         output = ran.text ?? ''
         if (seen) note(seen, call, output, ran.isError !== true)
+        const said = output
+        void update($, work, w => add(w, call.tool, input, said, ran.isError !== true, call.root))
         const { kind } = describe(e.tool, input)
         const isAnswered = output.startsWith(FROM_INDEX)
         if (kind === 'recall') greps = 0
@@ -675,6 +734,8 @@ export const register: Register = (on, options) => {
     } else {
       await update($, isWorking, () => false)
       await tick($, undefined, null)
+      if (e.reason === 'aborted') await update($, acts, list => list.map(a => (a.calls.length > 0 ? { ...a, calls: [] } : a)))
+      await settle($)
     }
     if (e.agentId === undefined && now - measuredAt > REFRESH_MS) {
       measuredAt = now
@@ -704,6 +765,14 @@ export const register: Register = (on, options) => {
     const aim = await read($, goal)
     const here = await read($, live)
     const gained = here.would - here.paid
+    const step = await offer($)
+    const money = gained >= 0.005 ? `${usd(gained)} saved now` : has ? headline(s) : kept >= 500 ? `${k(kept)} tokens saved` : ''
+    const isNarrow = e.props.bodyColumns < 80
+    const openAt = async (where: Tab) => {
+      if (where === 'recall') void learn($)
+      await update($, tab, () => where)
+      await $.ui.open(OPEN)
+    }
 
     return (
       <Box
@@ -712,23 +781,28 @@ export const register: Register = (on, options) => {
       >
         <Box alignItems="center" gap={2} flexShrink={1} paddingX={1}>
           {pulse($, e, 8, (await read($, isWorking)) || lead !== undefined)}
-          <Box flexShrink={0}>
-            <Text color={gained < 0.005 && has && s.saved < 0 ? C.danger : C.amber} weight="bold">
-              {gained >= 0.005 ? `${usd(gained)} saved now` : has ? headline(s) : kept >= 500 ? `${k(kept)} tokens saved` : s === null ? 'Adding up savings' : '$0.00 saved'}
+          {(money !== '' || here.cost > 0) && !(isNarrow && step) && <Box flexShrink={step ? 1 : 0}>
+            <Text wrap="end" color={gained < 0.005 && has && s.saved < 0 ? C.danger : C.amber} weight="bold">
+              {money}
               {gained < 0.005 && has && <Text color={C.faint} weight="regular"> {s.days}d est.</Text>}
-              {here.cost > 0 && <Text color={C.muted} weight="regular">  {usd(here.cost)} spent</Text>}
+              {here.cost > 0 && !step && <Text color={C.muted} weight="regular">  {usd(here.cost)} spent</Text>}
             </Text>
-          </Box>
+          </Box>}
           {lead ? (
             <Text wrap="end" color={C.muted}>
               <Text color={C.amber}>▶ {lead.name}</Text>{lead.kind === 'agent' ? ` on ${lead.model}` : ''} {lead.now || lead.detail}
             </Text>
+          ) : step ? (
+            <Box flexShrink={0}><Text color={C.text}>{step.say}</Text></Box>
+          ) : aim ? (
+            <Text wrap="end" color={C.muted}><Text color={C.faint}>Goal</Text> {aim}</Text>
           ) : (
-            <Text wrap="end" color={C.muted}><Text color={C.faint}>Goal</Text> {aim || 'set by your next prompt'}</Text>
+            <Text wrap="end" color={C.muted}>Search code, notes and past sessions. No prompt needed.</Text>
           )}
         </Box>
         <Box flexShrink={0}>
-          {Chip('open', 'Open', async () => { await $.ui.open(OPEN) }, true)}
+          {step ? Chip('next', step.label, () => take($, step), true) : Chip('search', 'Search', () => openAt('recall'), true)}
+          {Chip('open', 'Open', () => openAt('live'))}
           {Chip('hide', 'Hide', () => update($, isHidden, () => true))}
         </Box>
       </Box>
@@ -793,15 +867,15 @@ export const register: Register = (on, options) => {
           <Box flexDirection="column" gap={isTerminal ? 0 : 0.5} {...inset}>
             <Box width="100%" gap={1}>
               <Box flexGrow={1} flexShrink={1}><Text color={C.text} weight="semibold" wrap="end">{head}</Text></Box>
-              <Box width={6} flexShrink={0} justifyContent="flex-end"><Text size="caption" color={C.faint}>calls</Text></Box>
-              <Box width={11} flexShrink={0} justifyContent="flex-end"><Text size="caption" color={C.faint}>tokens each</Text></Box>
+              <Box width={isTerminal ? 6 : 4} flexShrink={0} justifyContent="flex-end"><Text size="caption" color={C.faint}>calls</Text></Box>
+              <Box width={isTerminal ? 11 : 7} flexShrink={0} justifyContent="flex-end"><Text size="caption" color={C.faint}>tokens each</Text></Box>
             </Box>
             {ways.map(w => (
               <Box key={`way-${w.id}`} width="100%" gap={1} alignItems="center">
-                <Box width={10} flexShrink={0}><Text color={w.color}>{w.name}</Text></Box>
+                <Box width={isTerminal ? 10 : 7} flexShrink={0}><Text color={w.color}>{w.name}</Text></Box>
                 <Box flexGrow={1} flexShrink={1}>{Meter(w.n ? w.tokens / w.n : 0, most, 12, w.id === 'recall' ? C.amber : C.steel)}</Box>
-                <Box width={6} flexShrink={0} justifyContent="flex-end">{rolling($, e, `${head}-${w.id}-n`, w.n, 'tokens', C.muted)}</Box>
-                <Box width={11} flexShrink={0} justifyContent="flex-end">{w.n ? rolling($, e, `${head}-${w.id}`, w.tokens / w.n, 'tokens', w.color) : <Text color={C.faint}>none yet</Text>}</Box>
+                <Box width={isTerminal ? 6 : 4} flexShrink={0} justifyContent="flex-end">{rolling($, e, `${head}-${w.id}-n`, w.n, 'tokens', C.muted)}</Box>
+                <Box width={isTerminal ? 11 : 7} flexShrink={0} justifyContent="flex-end">{w.n ? rolling($, e, `${head}-${w.id}`, w.tokens / w.n, 'tokens', w.color) : <Text color={C.faint}>none yet</Text>}</Box>
               </Box>
             ))}
           </Box>
@@ -899,19 +973,19 @@ export const register: Register = (on, options) => {
     const kept = counts['#kept'] ?? 0
     const full = room.window > 0 ? (100 * room.tokens) / room.window : 0
     const without = room.window > 0 ? (100 * (room.tokens + kept)) / room.window : 0
-    const COLOR = { agent: C.amber, recall: C.amber, skill: C.steel, grep: C.faint, tool: C.faint } as const
+    const COLOR = { agent: C.amber, recall: C.amber, skill: C.steel, grep: C.faint, tool: C.faint, guard: C.danger } as const
 
     const row = (a: Act) => {
       const color = COLOR[a.kind]
       const isOpen = opened === a.id
       const isLive = isRunning(a)
-      const tail = isLive && a.kept < 100 ? 'now' : a.kind === 'agent' ? (a.kept >= 100 ? `${k(a.kept)} kept out` : `${a.seconds}s`) : a.found !== null ? `${a.found} ${a.kind === 'recall' ? 'hit' : 'line'}${a.found === 1 ? '' : 's'}` : a.count > 1 ? `x${a.count}` : ''
+      const tail = isLive && a.kept < 100 ? 'now' : a.kind === 'guard' ? '' : a.kind === 'agent' ? (a.kept >= 100 ? `${k(a.kept)} kept out` : `${a.seconds}s`) : a.found !== null ? `${a.found} ${a.kind === 'recall' ? 'hit' : 'line'}${a.found === 1 ? '' : 's'}` : a.count > 1 ? `x${a.count}` : ''
       return (
         <Box key={a.id} flexDirection="column" width="100%">
           {Rule()}
           <Button key={`act-${a.id}`} label={`${a.name} ${a.detail}`} plain onPress={() => update($, openAct, () => (isOpen ? '' : a.id))}>
             <Box key={`face-${a.id}`} width="100%" gap={1} paddingX={1.5} paddingY={isTerminal ? 0 : 0.45} hover={{ backgroundColor: C.raised }}>
-              <Text color={isLive ? C.amber : color}>{isLive ? '▶' : a.kind === 'agent' || a.kind === 'recall' ? '■' : '□'}</Text>
+              <Text color={isLive ? C.amber : color}>{isLive ? '▶' : a.kind === 'agent' || a.kind === 'recall' || a.kind === 'guard' ? '■' : '□'}</Text>
               <Box flexGrow={1} flexShrink={1}>
                 <Text wrap="end" color={C.muted}><Text color={a.kind === 'tool' || a.kind === 'grep' ? C.muted : C.text} weight="semibold">{a.name}</Text>{a.kind === 'agent' ? <Text color={C.steel}> {a.model}</Text> : ''} {a.now ? <Text color={C.amber}>{a.now}</Text> : a.detail}</Text>
               </Box>
@@ -924,9 +998,9 @@ export const register: Register = (on, options) => {
           {isOpen && (
             <Box flexDirection="column" gap={isTerminal ? 0 : 0.4} {...inset} backgroundColor={C.surface}>
               {a.detail !== '' && <Text color={C.text}>{a.detail}</Text>}
-              <Text color={C.muted}>
+              {a.kind === 'guard' ? <Text color={C.muted}>{a.spots.join(' ')}</Text> : <Text color={C.muted}>
                 {isLive ? 'Running' : 'Ran'}{a.model ? <Text> on <Text color={C.amber}>{a.model}</Text></Text> : ''}{a.kind === 'agent' ? `, ${a.count} tool calls, ${isLive ? 'still working' : `${a.seconds}s`}` : ''}
-              </Text>
+              </Text>}
               {a.kind === 'recall' && Chip(`again-${a.id}`, 'See what it found', async () => {
                 await update($, tab, () => 'recall' as const)
                 void find($, a.detail)
@@ -982,7 +1056,10 @@ export const register: Register = (on, options) => {
             <Box key={`past-${i}`} flexDirection="column" width="100%">
               {Rule()}
               <Button key={`past-${kind}-${i}`} label={one.detail || one.name} plain onPress={async () => {
-                if (kind === 'job') return
+                if (kind === 'job') {
+                  await $.prompt.fill({ text: `Use the ${one.name} agent again. ${one.detail}. `, mode: 'append' })
+                  return
+                }
                 await update($, tab, () => 'recall' as const)
                 void find($, one.detail)
               }}>
@@ -1008,8 +1085,46 @@ export const register: Register = (on, options) => {
       )
     }
 
+    const did = await read($, work)
+    const step = await offer($)
+    const nextCard = () => step && (
+      <Box flexDirection="column" width="100%" backgroundColor={C.raised}>
+        <Box flexDirection="column" gap={isTerminal ? 0 : 0.2} {...inset}>
+          <Text size="caption" color={C.faint}>Next</Text>
+          <Text color={C.text} weight="semibold">{step.say}</Text>
+        </Box>
+        <Box width="100%">
+          {Chip('next', step.label, () => take($, step), true)}
+          {Chip('skip', 'Skip', () => update($, skipped, () => step.id))}
+        </Box>
+        {Rule()}
+      </Box>
+    )
+    const changedList = () => did.changed.length > 0 && (
+      <Box flexDirection="column" width="100%">
+        {Rule()}
+        <Box width="100%" justifyContent="space-between" gap={1} {...inset}>
+          <Text color={C.text} weight="semibold">Files changed</Text>
+          <Text size="caption" color={C.faint}>Press to add to prompt</Text>
+        </Box>
+        {did.changed.slice(0, 6).map(path => {
+          const isUntested = did.untested.includes(path)
+          return (
+            <Button key={`file-${path}`} label={`Add ${path} to the prompt`} plain onPress={async () => { await $.prompt.fill({ text: `${path} `, mode: 'append' }) }}>
+              <Box key={`file-${path}-face`} width="100%" gap={1} justifyContent="space-between" paddingX={1.5} paddingY={isTerminal ? 0 : 0.45} hover={{ backgroundColor: C.strong }}>
+                <Box flexGrow={1} flexShrink={1}><Text wrap="truncate-start" color={C.muted}>{path}</Text></Box>
+                <Box flexShrink={0}><Text size="caption" color={isUntested ? C.amber : did.tests === 'failed' ? C.danger : C.steel}>{isUntested ? 'not tested' : did.tests === 'failed' ? 'tests failed' : 'tested'}</Text></Box>
+              </Box>
+            </Button>
+          )
+        })}
+        {did.changed.length > 6 && <Box {...inset}><Text size="caption" color={C.faint}>and {did.changed.length - 6} more</Text></Box>}
+      </Box>
+    )
+
     const liveView = () => (
       <Box flexDirection="column">
+        {nextCard()}
         {kept >= 500
           ? title(`${k(kept)} tokens kept out.`, 'Subagents read them, so this chat keeps its room for your work.', C.amber)
           : here.cost > 0
@@ -1032,6 +1147,7 @@ export const register: Register = (on, options) => {
           {tile('job', 'Jobs handed off', counts['#agent'] ?? 0, s?.jobs ?? 0, C.amber)}
           {tile('search', 'Recall searches', counts['#recall'] ?? 0, s?.searches ?? 0, C.steel)}
         </Box>
+        {shown === '' && changedList()}
         {shown === '' && searching()}
         {shown !== '' ? history(shown) : list.length === 0 ? (
           <Box flexDirection="column">
@@ -1216,11 +1332,11 @@ export const register: Register = (on, options) => {
         </Box>
       )
       const tips = [
-        share(a.model_effort_switches) > 2 && 'Pick the model once per session. Switching drops the prompt cache.',
-        !a.subagent_model && 'Set CLAUDE_CODE_SUBAGENT_MODEL=sonnet so subagents stop inheriting the top model.',
-        used < 10 && 'Turn off plugins you never use.',
-        ...a.claude_md_kb.filter(m => m.kb > 8).map(m => `Trim ${m.path.replace(/^.*\/(?=[^/]+\/[^/]+$)/, '')} (${m.kb.toFixed(1)} KB) toward 200 lines.`),
-      ].filter((t): t is string => Boolean(t))
+        share(a.model_effort_switches) > 2 && { say: 'Pick the model once per session. Switching drops the prompt cache.', ask: '' },
+        !a.subagent_model && { say: 'Set CLAUDE_CODE_SUBAGENT_MODEL=sonnet so subagents stop inheriting the top model.', ask: 'Set CLAUDE_CODE_SUBAGENT_MODEL to sonnet in the env section of ~/.claude/settings.json. Back the file up and show me the change first. ' },
+        used < 10 && { say: 'Turn off plugins you never use.', ask: 'List my installed plugins, how much each one adds to the context, and which I have not used in 60 days. Turn off only the ones I pick. ' },
+        ...a.claude_md_kb.filter(m => m.kb > 8).map(m => ({ say: `Trim ${m.path.replace(/^.*\/(?=[^/]+\/[^/]+$)/, '')} (${m.kb.toFixed(1)} KB) toward 200 lines.`, ask: `Trim ${m.path} toward 200 lines. Keep every rule, cut repeats, and show me the diff before you save it. ` })),
+      ].filter((t): t is { say: string; ask: string } => Boolean(t))
       return (
         <Box flexDirection="column" width="100%">
           {title(`${a.prompts.toLocaleString('en-US')} prompts.`, `${habit.status === 'busy' ? 'Counting again. ' : ''}From every project on this machine. Counts only, no prompt text.`, C.amber)}
@@ -1246,7 +1362,12 @@ export const register: Register = (on, options) => {
           {Rule()}
           <Box flexDirection="column" gap={isTerminal ? 0 : 0.4} {...inset}>
             <Text color={C.text} weight="semibold">What to change</Text>
-            {tips.length === 0 ? <Text color={C.muted}>Nothing. Your setup is lean.</Text> : tips.map(t => <Text key={t} color={C.muted}><Text color={C.amber}>■ </Text>{t}</Text>)}
+            {tips.length === 0 ? <Text color={C.muted}>Nothing. Your setup is lean.</Text> : tips.map((t, i) => (
+              <Box key={`tip-${i}`} width="100%" gap={1} justifyContent="space-between" alignItems="center">
+                <Box flexGrow={1} flexShrink={1}><Text color={C.muted}><Text color={C.amber}>■ </Text>{t.say}</Text></Box>
+                {t.ask !== '' && <Box flexShrink={0}>{Chip(`fix-${i}`, 'Ask Claude', async () => { await $.prompt.fill({ text: t.ask, mode: 'append' }) })}</Box>}
+              </Box>
+            ))}
           </Box>
           {agentCard()}
         </Box>
@@ -1279,11 +1400,11 @@ export const register: Register = (on, options) => {
     return (
       <Box mono flexDirection="column" width="100%" backgroundColor={C.bg}>
         <Box width="100%" flexWrap="wrap" backgroundColor={C.surface}>
-          {Chip('tab-live', 'Live', () => update($, tab, () => 'live' as const), now === 'live')}
-          {Chip('tab-savings', 'Savings', () => update($, tab, () => 'savings' as const), now === 'savings')}
-          {Chip('tab-recall', 'Recall', () => { void learn($); return update($, tab, () => 'recall' as const) }, now === 'recall')}
-          {Chip('tab-usage', 'Usage', () => { void habits($); return update($, tab, () => 'usage' as const) }, now === 'usage')}
-          {Chip('tab-about', 'About', () => update($, tab, () => 'about' as const), now === 'about')}
+          {Chip('tab-live', 'Live', () => update($, tab, () => 'live' as const), now === 'live', 1.1)}
+          {Chip('tab-savings', 'Savings', () => update($, tab, () => 'savings' as const), now === 'savings', 1.1)}
+          {Chip('tab-recall', 'Recall', () => { void learn($); return update($, tab, () => 'recall' as const) }, now === 'recall', 1.1)}
+          {Chip('tab-usage', 'Usage', () => { void habits($); return update($, tab, () => 'usage' as const) }, now === 'usage', 1.1)}
+          {Chip('tab-about', 'About', () => update($, tab, () => 'about' as const), now === 'about', 1.1)}
         </Box>
         {pulse($, e, '100%', (await read($, isWorking)) || list.some(isRunning))}
         <Box gap={1} {...inset}>
@@ -1294,7 +1415,7 @@ export const register: Register = (on, options) => {
         {now === 'live' ? liveView() : now === 'savings' ? sessionView() : now === 'usage' ? usageView() : now === 'about' ? aboutView() : recallView()}
         {Rule()}
         <Box width="100%" backgroundColor={C.surface}>
-          {Chip('console', serving ? `Running on port ${PORT}` : 'Open full console', () => { void serve($) })}
+          {Chip('console', serving ? 'Show console' : 'Open full console', () => { void serve($) })}
           {now === 'savings' && Chip('refresh', 'Refresh', () => { void measure($) })}
           {now === 'usage' && Chip('recount', habit.status === 'busy' ? 'Counting' : 'Refresh', () => { void habits($, true) })}
         </Box>

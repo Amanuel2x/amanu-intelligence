@@ -1,7 +1,6 @@
 ---
 name: skill-chooser
-description: "Front door for any non-trivial development work, from code and design to video, writing, marketing, research and ops. Writes a task card, picks at most 3 skills, uses the cheapest capable model and plans context. Usage: '/amanu-intelligence:skill-chooser <task>'."
-when_to_use: "Use at the start of a feature, bug hunt, refactor, research, video, document or campaign, or when the user says 'still broken', 'again', 'make sure' or 'optimize'. Skip acknowledgements, one-line edits and pure questions."
+description: "Plans a non-trivial task, picks skills and sends work to cheaper models. Use for features, refactors, research, writing or anything vague."
 argument-hint: "[task description]"
 ---
 

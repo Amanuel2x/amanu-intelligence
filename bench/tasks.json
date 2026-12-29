@@ -1,0 +1,946 @@
+[
+ {
+  "id": 0,
+  "module": "textwrap",
+  "test": "test_textwrap",
+  "line": 192,
+  "old": "1",
+  "new": "2",
+  "failing": [
+   [
+    "test_fix_sentence_endings",
+    "test.test_textwrap.WrapTestCase.test_fix_sentence_endings"
+   ],
+   [
+    "test_whitespace",
+    "test.test_textwrap.WrapTestCase.test_whitespace"
+   ]
+  ],
+  "report": "I'm using `textwrap.TextWrapper(fix_sentence_endings=True).wrap()` and it either mangles my text or crashes. With the input `\"A short line. Note the single space.\"` I get `['A short line.    the single space.']`, where the word \"Note\" is replaced by spaces, but I expected `['A short line.  Note the single space.']`. In another case, wrapping a string containing whitespace characters raised `IndexError: list assignment index out of range` instead of returning the wrapped lines.",
+  "set": "tune"
+ },
+ {
+  "id": 2,
+  "module": "shlex",
+  "test": "test_shlex",
+  "line": 154,
+  "old": " and ",
+  "new": " or ",
+  "failing": [
+   [
+    "testSplitPosix",
+    "test.test_shlex.ShlexTest.testSplitPosix"
+   ]
+  ],
+  "report": "`shlex.split` with `comments=True` returns an empty list for the input `\" foo bar\"` (a string with a leading space), where I expected `['foo', 'bar']`. The leading whitespace seems to cause everything after it to be dropped, so `shlex.split(\" foo bar\", comments=True)` gives `[]`. Without a leading space, `shlex.split(\"foo bar\", comments=True)` returns `['foo', 'bar']` as expected.",
+  "set": "sealed"
+ },
+ {
+  "id": 3,
+  "module": "fnmatch",
+  "test": "test_fnmatch",
+  "line": 133,
+  "old": " < ",
+  "new": " <= ",
+  "failing": [
+   [
+    "test_char_set",
+    "test.test_fnmatch.FnmatchTestCase.test_char_set"
+   ],
+   [
+    "test_star_indices_locations",
+    "test.test_fnmatch.TranslateTestCase.test_star_indices_locations"
+   ],
+   [
+    "test_translate",
+    "test.test_fnmatch.TranslateTestCase.test_translate"
+   ],
+   [
+    "test_translate_expressions",
+    "test.test_fnmatch.TranslateTestCase.test_translate_expressions"
+   ]
+  ],
+  "report": "Calling `fnmatch.translate()` with a pattern that has an unclosed bracket, such as `\"[abc\"`, `\"[!abc\"`, or `\"[[\"`, crashes with `IndexError: string index out of range`. I expected it to treat the unmatched `[` as a literal character and return a regex that matches the string `\"[abc\"`, as it did in earlier versions. The same crash happens with `\"[[a]\"` and `\"[\\\\\"`, so any pattern containing a `[` with no closing `]` appears to be affected.",
+  "set": "sealed"
+ },
+ {
+  "id": 4,
+  "module": "difflib",
+  "test": "test_difflib",
+  "line": 594,
+  "old": " and ",
+  "new": " or ",
+  "failing": [
+   [
+    "test_comparing_empty_lists",
+    "test.test_difflib.TestSFbugs.test_comparing_empty_lists"
+   ]
+  ],
+  "report": "When I call `difflib.SequenceMatcher(None, [], []).get_grouped_opcodes()` and take `next()` on the result, I get a group back instead of the iterator being empty. Comparing two empty lists should produce no groups, so `next()` should raise `StopIteration`, but it does not. I'd expect no change groups at all, since there are no differences between two empty sequences.",
+  "set": "sealed"
+ },
+ {
+  "id": 5,
+  "module": "argparse",
+  "test": "test_argparse",
+  "line": 752,
+  "old": " or ",
+  "new": " and ",
+  "failing": [
+   [
+    "test_argparse_color",
+    "test.test_argparse.TestColorized.test_argparse_color"
+   ],
+   [
+    "test_format_help",
+    "test.test_argparse.TestHelpArgumentDefaults.test_format_help"
+   ],
+   [
+    "test_print_file_help",
+    "test.test_argparse.TestHelpArgumentDefaults.test_print_file_help"
+   ],
+   [
+    "test_print_help",
+    "test.test_argparse.TestHelpArgumentDefaults.test_print_help"
+   ]
+  ],
+  "report": "When I use `argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)` and add arguments like `--quux` with `default=42` and help text \"Set the quux\", then call `parser.print_help()`, I expected the help line to read `--quux QUUX   Set the quux (default: 42)`. Instead it prints just `Set the quux` with no default appended. The same thing happens for every option and positional with a default, such as `--bar` (expected `(default: False)`) and the positional `badger` (expected `(default: wooden)`), so the formatter no longer shows defaults anywhere in the help output.",
+  "set": "sealed"
+ },
+ {
+  "id": 6,
+  "module": "statistics",
+  "test": "test_statistics",
+  "line": 561,
+  "old": " < ",
+  "new": " <= ",
+  "failing": [
+   [
+    "test_center_not_at_mean",
+    "test.test_statistics.TestVariance.test_center_not_at_mean"
+   ],
+   [
+    "test_repeated_single_value",
+    "test.test_statistics.TestVariance.test_repeated_single_value"
+   ]
+  ],
+  "report": "Calling `statistics.variance` on a list where all values are identical, or on a short list whose values are far from the mean, raises `StatisticsError: variance requires at least two data points`, even though several data points were passed. For example, `statistics.variance([5, 5, 5])` fails this way when I expect it to return `0`. Likewise, a small dataset like `[1, 2]` (or one where the supplied center isn't the mean) should return `0.5` but raises the same error. It looks like the function is miscounting the number of data points in these cases.",
+  "set": "tune"
+ },
+ {
+  "id": 7,
+  "module": "fractions",
+  "test": "test_fractions",
+  "line": 574,
+  "old": "1",
+  "new": "2",
+  "failing": [
+   [
+    "test_format_e_presentation_type",
+    "test.test_fractions.FractionTest.test_format_e_presentation_type"
+   ],
+   [
+    "test_format_f_presentation_type",
+    "test.test_fractions.FractionTest.test_format_f_presentation_type"
+   ]
+  ],
+  "report": "When I format a `Fraction` with a zero-padded width and a thousands separator, the output is one character wider than the width I asked for. For example, `format(Fraction(-6172839, 5000), '014,.2f')` returns `'-000,001,234.57'` (15 characters), but I expected `'-00,001,234.57'` (14 characters). The same happens with positive values and other widths, e.g. `format(Fraction(6172839, 5000), '0=12,.2f')` gives `'00,001,234.57'` instead of `'0,001,234.57'`, and `'06,.0f'` on the negative fraction gives `'-01,235'` instead of `'-1,235'`.",
+  "set": "sealed"
+ },
+ {
+  "id": 8,
+  "module": "urllib/parse",
+  "test": "test_urlparse",
+  "line": 455,
+  "old": " and ",
+  "new": " or ",
+  "failing": [
+   [
+    "test_RFC2732",
+    "test.test_urlparse.UrlParseTestCase.test_RFC2732"
+   ],
+   [
+    "test_splitting_bracketed_hosts",
+    "test.test_urlparse.UrlParseTestCase.test_splitting_bracketed_hosts"
+   ],
+   [
+    "test_urlsplit_scoped_IPv6",
+    "test.test_urlparse.UrlParseTestCase.test_urlsplit_scoped_IPv6"
+   ]
+  ],
+  "report": "`urllib.parse.urlsplit` and `urlparse` now raise `ValueError: Invalid IPv6 URL` for valid bracketed hosts. For example, `urllib.parse.urlparse('http://[::ffff:12.34.56.78]:/foo/')` fails, and so do `urlsplit('scheme://user@[v6a.ip]:1234/path?query')` and `urlsplit('http://[FE80::822a:a8ff:fe49:470c%tESt]:1234')`. I expected these to parse normally, e.g. the first returning hostname `'::ffff:12.34.56.78'` and port `None`, as the scoped IPv6 and bracketed-host forms did before.",
+  "set": "tune"
+ },
+ {
+  "id": 9,
+  "module": "http/cookies",
+  "test": "test_http_cookies",
+  "line": 598,
+  "old": " in ",
+  "new": " not in ",
+  "failing": [
+   [
+    "test_extra_spaces",
+    "test.test_http_cookies.CookieTests.test_extra_spaces"
+   ],
+   [
+    "test_secure_httponly_true_if_present",
+    "test.test_http_cookies.CookieTests.test_secure_httponly_true_if_present"
+   ]
+  ],
+  "report": "When I load a cookie string with extra whitespace into `http.cookies.SimpleCookie`, such as `C.load('eggs  =  scrambled  ;  Path = bar ; Secure ; foo=foo')`, the cookie isn't parsed. `C.output()` returns an empty string, and looking up `C['eggs']` raises `KeyError`. I expected `output()` to give `'Set-Cookie: eggs=scrambled; Path=bar; Secure\\r\\nSet-Cookie: foo=foo'`, with `eggs` and `foo` both present, the way they are when the same string has no extra spaces.",
+  "set": "tune"
+ },
+ {
+  "id": 10,
+  "module": "mimetypes",
+  "test": "test_mimetypes",
+  "line": 159,
+  "old": " not in ",
+  "new": " in ",
+  "failing": [
+   [
+    "test_data_urls",
+    "test.test_mimetypes.MimeTypesTestCase.test_data_urls"
+   ]
+  ],
+  "report": "Calling `mimetypes.guess_type(\"data:,thisIsTextPlain\")` returns `('', None)`. I expected `('text/plain', None)`, since a data URL with no media type specified should default to `text/plain`. The empty string as the type is surprising because callers expect either a valid MIME type or `None`, not an empty string.",
+  "set": "tune"
+ },
+ {
+  "id": 11,
+  "module": "calendar",
+  "test": "test_calendar",
+  "line": 414,
+  "old": "1",
+  "new": "2",
+  "failing": [
+   [
+    "test_output_textcalendar",
+    "test.test_calendar.OutputTestCase.test_output_textcalendar"
+   ],
+   [
+    "test_pryear",
+    "test.test_calendar.OutputTestCase.test_pryear"
+   ]
+  ],
+  "report": "`calendar.TextCalendar().formatyear(2004)` returns a year calendar whose layout doesn't match the expected output. The title line \"2004\" is positioned differently (it comes out one space further left than expected), and the month rows are spaced differently as well, so the whole result is about 11 characters shorter than it should be. I get the same wrong output when I print the year with `calendar.TextCalendar().pryear(2004)`. I expected the standard 3-column layout with the year centered over the month grid.",
+  "set": "sealed"
+ },
+ {
+  "id": 12,
+  "module": "gettext",
+  "test": "test_gettext",
+  "line": 366,
+  "old": " == ",
+  "new": " != ",
+  "failing": [
+   [
+    "test_bad_magic_number",
+    "test.test_gettext.GettextTestCase2.test_bad_magic_number"
+   ],
+   [
+    "test_big_endian_file",
+    "test.test_gettext.GettextTestCase2.test_big_endian_file"
+   ]
+  ],
+  "report": "I'm loading .mo translation files with `gettext.GNUTranslations`, and two cases behave wrong. When I pass a file object whose contents are too short to be a valid catalog (for example, a file with only the 4-byte magic number and nothing after it), I get a raw `struct.error: unpack requires a buffer of 16 bytes` instead of the `OSError` with \"Bad magic number\" or a similar clear error about an invalid file. Separately, when I load a valid big-endian `.mo` file (`gettext_big_endian.mo`), `GNUTranslations` raises `OSError: [Errno 0] Bad magic number`, though I expected it to parse and give me a working translations object.",
+  "set": "sealed"
+ },
+ {
+  "id": 13,
+  "module": "pprint",
+  "test": "test_pprint",
+  "line": 331,
+  "old": " == ",
+  "new": " != ",
+  "failing": [
+   [
+    "test_str_wrap",
+    "test.test_pprint.QueryTestCase.test_str_wrap"
+   ],
+   [
+    "test_user_string",
+    "test.test_pprint.QueryTestCase.test_user_string"
+   ],
+   [
+    "test_width",
+    "test.test_pprint.QueryTestCase.test_width"
+   ]
+  ],
+  "report": "When I call `pprint.pformat()` on a long string with a small width, the wrapped output is missing its opening parenthesis. For example, `pprint.pformat(\"the quick brown fox jumped over a lazy dog\", width=19)` returns `'the quick brown '\\n 'fox jumped over '\\n 'a lazy dog')`, with a closing `)` but no opening `(`. I expected `('the quick brown '\\n 'fox jumped over '\\n 'a lazy dog')`. The same thing happens with long strings nested inside lists, dicts, and tuples, as well as with `UserString` values, so the output is unbalanced and no longer valid Python.",
+  "set": "sealed"
+ },
+ {
+  "id": 14,
+  "module": "reprlib",
+  "test": "test_reprlib",
+  "line": 178,
+  "old": "3",
+  "new": "4",
+  "failing": [
+   [
+    "test_string",
+    "test.test_reprlib.ReprTests.test_string"
+   ]
+  ],
+  "report": "I called `reprlib.Repr().repr()` on a long string made of a run of \"a\" characters followed by a run of \"b\" characters, expecting the shortened form to stay within the configured `maxstring` limit. The result was `'aaaaaaaaaaaa...bbbbbbbbbbbbb'`, which has one more trailing \"b\" than the expected `'aaaaaaaaaaaa...bbbbbbbbbbbb'`. The truncated output comes out one character longer than the limit allows, so the elided string isn't the size I'd expect.",
+  "set": "sealed"
+ },
+ {
+  "id": 15,
+  "module": "optparse",
+  "test": "test_optparse",
+  "line": 1026,
+  "old": " in ",
+  "new": " not in ",
+  "failing": [
+   [
+    "test_has_option",
+    "test.test_optparse.TestOptionParser.test_has_option"
+   ],
+   [
+    "test_remove_long_opt",
+    "test.test_optparse.TestOptionParser.test_remove_long_opt"
+   ],
+   [
+    "test_remove_short_opt",
+    "test.test_optparse.TestOptionParser.test_remove_short_opt"
+   ]
+  ],
+  "report": "`OptionParser.has_option(\"-v\")` returns `False` for a parser where I added a `-v` option (with `--verbose` as its long form), even though the option is registered and usable. Likewise, after calling `remove_option(\"-v\")` (or removing it via its long name `--verbose`), `has_option(\"-v\")` still returns `True`. I expected `has_option(\"-v\")` to return `True` while the option is present and `False` once it has been removed.",
+  "set": "tune"
+ },
+ {
+  "id": 16,
+  "module": "ipaddress",
+  "test": "test_ipaddress",
+  "line": 177,
+  "old": " != ",
+  "new": " == ",
+  "failing": [
+   [
+    "testInternals",
+    "test.test_ipaddress.IpaddrUnitTest.testInternals"
+   ]
+  ],
+  "report": "When I ask the `ipaddress` module to group the IPv4 addresses `10.10.10.10` and `10.10.10.12` into contiguous ranges, I get back a single range from `10.10.10.10` to `10.10.10.12`. That range wrongly covers `10.10.10.11`, which I never supplied. I expected two separate single-address ranges, `(10.10.10.10, 10.10.10.10)` and `(10.10.10.12, 10.10.10.12)`, because the two addresses aren't adjacent. Addresses with a gap between them should not be merged into one range.",
+  "set": "tune"
+ },
+ {
+  "id": 17,
+  "module": "html/parser",
+  "test": "test_htmlparser",
+  "line": 281,
+  "old": "4",
+  "new": "5",
+  "failing": [
+   [
+    "test_eof_in_comments",
+    "test.test_htmlparser.HTMLParserTestCase.test_eof_in_comments"
+   ]
+  ],
+  "report": "When I feed `html.parser.HTMLParser` the unterminated comment `'<!---'` and then close the parser, it reports a comment with the text `'-'`. I expected it to report an empty comment, `('comment', '')`, since the input contains only the opening `<!--` followed by a single dash with no content. The same handling of end-of-input in an unclosed comment seems to leave a stray dash in the comment data.",
+  "set": "sealed"
+ },
+ {
+  "id": 19,
+  "module": "dataclasses",
+  "test": "test_dataclasses",
+  "line": 1115,
+  "old": " in ",
+  "new": " not in ",
+  "failing": [
+   [
+    "test_eq_only",
+    "test.test_dataclasses.TestHash.test_eq_only"
+   ],
+   [
+    "test_overwrite_hash",
+    "test.test_dataclasses.TestCase.test_overwrite_hash"
+   ]
+  ],
+  "report": "Using `@dataclass` with `unsafe_hash=True` on a class that defines its own `__hash__` raises `TypeError: Cannot overwrite attribute __hash__ in class C`, even when the class also sets `eq=True` and no other options. I expected the explicit `__hash__` to be handled the way it was before, with `unsafe_hash=True` generating the hash from the fields. In a related case, a dataclass `C` with a single field and a hash override, `hash(C(100))` raises `TypeError: unhashable type: 'C'` instead of returning `hash((100,))`.",
+  "set": "sealed"
+ },
+ {
+  "id": 20,
+  "module": "plistlib",
+  "test": "test_plistlib",
+  "line": 791,
+  "old": " < ",
+  "new": " <= ",
+  "failing": [
+   [
+    "test_int",
+    "test.test_plistlib.TestPlistlib.test_int"
+   ]
+  ],
+  "report": "When I call `plistlib.dumps(4294967296, fmt=plistlib.FMT_BINARY)`, it raises `struct.error: 'L' format requires 0 <= number <= 4294967295` instead of returning the serialized data. I expected the integer to be written successfully, since 4294967296 (2**32) is a valid integer that fits in the binary plist format's 64-bit integer type. Other integers, including smaller values, serialize fine in the same format.",
+  "set": "sealed"
+ },
+ {
+  "id": 21,
+  "module": "csv",
+  "test": "test_csv",
+  "line": 326,
+  "old": " == ",
+  "new": " != ",
+  "failing": [
+   [
+    "test_doublequote",
+    "test.test_csv.TestSniffer.test_doublequote"
+   ]
+  ],
+  "report": "I'm calling `csv.Sniffer().sniff()` on a sample with no doubled quotes, for example the single line `\"venue\",\"city\",\"state\",\"date\",\"performers\"` followed by a newline. The returned dialect has `doublequote` set to `True`, but I expected `False`, since nothing in the sample uses a doubled quote to escape a quote character. Other attributes of the detected dialect look right, so only the `doublequote` detection seems off.",
+  "set": "tune"
+ },
+ {
+  "id": 24,
+  "module": "string/__init__",
+  "test": "test_string",
+  "line": 174,
+  "old": "True",
+  "new": "False",
+  "failing": [
+   [
+    "test_is_valid",
+    "test.test_string.test_string.TestTemplate.test_is_valid"
+   ]
+  ],
+  "report": "I called `string.Template('$who likes to eat a bag of $what worth $$100').is_valid()` on a plain, well-formed template where every placeholder is a normal identifier and `$$` is the escaped dollar sign. It returned `False`, but I expected `True` because nothing in the template is malformed. The same method should still return `False` for a template with a real problem, such as `'$who likes to eat a bag of ${what!} worth $100'`.",
+  "set": "sealed"
+ },
+ {
+  "id": 25,
+  "module": "tomllib/_parser",
+  "test": "test_tomllib",
+  "line": 534,
+  "old": "1",
+  "new": "2",
+  "failing": [
+   [
+    "test_inline_table_recursion_limit",
+    "test.test_tomllib.test_misc.TestMiscellaneous.test_inline_table_recursion_limit"
+   ]
+  ],
+  "report": "I called `tomllib.loads()` on a TOML string with deeply nested inline tables, roughly 225 characters of repeated `a = {` openings, such as `\"a = \" + \"{a = \" * 40 + \"1\" + \"}\" * 40`. It raised `tomllib.TOMLDecodeError: Unclosed inline table (at line 1, column 226)`, even though the braces are balanced and the document is valid TOML. I expected it to return the nested dictionary `{\"a\": {\"a\": {...: 1}}}`, or at least to fail with an error that correctly describes the problem.",
+  "set": "sealed"
+ },
+ {
+  "id": 26,
+  "module": "json/encoder",
+  "test": "test_json",
+  "line": 459,
+  "old": " is not ",
+  "new": " is ",
+  "failing": [
+   [
+    "test_encode_mutated",
+    "test.test_json.test_dump.TestPyDump.test_encode_mutated"
+   ]
+  ],
+  "report": "`json.dumps` raises `ValueError: Circular reference detected` on a list that isn't actually circular when I pass a `default` function that modifies the list while it's being serialized. For example, with a list `a` containing a few items, where `default` is called on an unserializable item and changes `a` (e.g. replaces or removes an element), `json.dumps(a, default=crasher)` fails with that error on list item 1. I expected it to finish serializing, or at least to raise whatever error my `default` function raised, rather than falsely reporting a circular reference.",
+  "set": "tune"
+ },
+ {
+  "id": 27,
+  "module": "email/_header_value_parser",
+  "test": "test_email",
+  "line": 1714,
+  "old": " in ",
+  "new": " not in ",
+  "failing": [
+   [
+    "test_get_angle_addr_obs_route",
+    "test.test_email.test__header_value_parser.TestParser.test_get_angle_addr_obs_route"
+   ],
+   [
+    "test_get_obs_route_complex",
+    "test.test_email.test__header_value_parser.TestParser.test_get_obs_route_complex"
+   ],
+   [
+    "test_get_obs_route_simple",
+    "test.test_email.test__header_value_parser.TestParser.test_get_obs_route_simple"
+   ]
+  ],
+  "report": "When I parse an obsolete-syntax route with `email._header_value_parser`-style input through the public email parsing, such as the address `(foo)<@example.com, (bird) @two.example.com: dinsdale@example.com> (bar)`, it raises `HeaderParseError: expected addr-spec or obs-route but found '@example.com, (bird) @two.example.com: ...'` instead of parsing the route with an obsolete-header defect. The same happens with a simple route like `@example.com, @two.example.com:`, which fails with \"expected ':' marking end of obs-route\" because whitespace after the comma isn't accepted. When the route does parse, as in `,, (blue)@example.com (bar),@two.(foo) example.com (bird):`, the result contains an extra space before the second domain (`, @two.` rather than the expected `,@two.`).",
+  "set": "sealed"
+ },
+ {
+  "id": 28,
+  "module": "traceback",
+  "test": "test_traceback",
+  "line": 1701,
+  "old": "1",
+  "new": "2",
+  "failing": [
+   [
+    "test_levenshtein_distance",
+    "test.test_traceback.MiscTest.test_levenshtein_distance"
+   ],
+   [
+    "test_levenshtein_distance_short_circuit",
+    "test.test_traceback.MiscTest.test_levenshtein_distance_short_circuit"
+   ]
+  ],
+  "report": "When I ask the traceback module's Levenshtein edit-distance helper for the distance between \"a\" and \"A\" with a maximum cost of 4044, it raises `IndexError: string index out of range`. I expected it to return 1, since the strings differ by one substitution. The same `IndexError` happens with other string pairs and a limit of 1000, so it looks like any call that reaches the trimming of common endings fails instead of returning a distance.",
+  "set": "sealed"
+ },
+ {
+  "id": 30,
+  "module": "zipfile/__init__",
+  "test": "test_zipfile",
+  "line": 2354,
+  "old": " == ",
+  "new": " != ",
+  "failing": [
+   [
+    "test_write_with_optimization",
+    "test.test_zipfile.test_core.PyZipFileTests.test_write_with_optimization"
+   ]
+  ],
+  "report": "I called `zipfile.PyZipFile.writepy()` on a package directory, with the `PyZipFile` created using `optimize=1`, expecting it to add the package's compiled modules to the archive. Instead it raised `ValueError: invalid value for 'optimize': 1`, and nothing was written. A valid optimization level like 1 should be accepted, producing the optimized `.pyc` files in the zip, just as it does for the default level.",
+  "set": "sealed"
+ },
+ {
+  "id": 31,
+  "module": "tarfile",
+  "test": "test_tarfile",
+  "line": 2767,
+  "old": " is ",
+  "new": " is not ",
+  "failing": [
+   [
+    "test_sneaky_hardlink_fallback",
+    "test.test_tarfile.TestExtractionFilters.test_sneaky_hardlink_fallback"
+   ]
+  ],
+  "report": "When I extract a tar archive with `tarfile` using a safety filter (e.g. `extractall(path, filter=\"data\")`), I expected a hardlink member to raise `tarfile.LinkFallbackError` if its target was itself rejected. In my case, an archive has a member `c/escape` that the filter rejects, followed by a hardlink member `boom` pointing at `c/escape`. Instead of raising `LinkFallbackError` with a message like \"link 'boom' would be extracted as a copy of 'c/escape', which was rejected\", the extraction raises nothing for `boom`, so the link is processed without any error.",
+  "set": "sealed"
+ },
+ {
+  "id": 32,
+  "module": "http/cookiejar",
+  "test": "test_http_cookiejar",
+  "line": 2070,
+  "old": " and ",
+  "new": " or ",
+  "failing": [
+   [
+    "test_missing_value",
+    "test.test_http_cookiejar.CookieTests.test_missing_value"
+   ],
+   [
+    "test_mozilla",
+    "test.test_http_cookiejar.LWPCookieTests.test_mozilla"
+   ]
+  ],
+  "report": "When I load a Mozilla-format cookie file with `MozillaCookieJar.load()`, cookies that have no value are silently dropped. For example, a file with entries for `eggs` and `\"spam\"` on `www.acme.com` (no value field) gives me `<MozillaCookieJar[]>`, an empty jar, instead of a jar containing both cookies with `value=None`. Similarly, saving a jar with 6 cookies (none expired or discarded) and loading it back gives me only 5, so one cookie is lost on the round trip.",
+  "set": "sealed"
+ },
+ {
+  "id": 33,
+  "module": "ast",
+  "test": "test_ast",
+  "line": 474,
+  "old": "False",
+  "new": "True",
+  "failing": [
+   [
+    "test_compare_basics",
+    "test.test_ast.test_ast.AST_Tests.test_compare_basics"
+   ],
+   [
+    "test_compare_fieldless",
+    "test.test_ast.test_ast.AST_Tests.test_compare_fieldless"
+   ],
+   [
+    "test_folding_format",
+    "test.test_ast.test_ast.ASTOptimizationTests.test_folding_format"
+   ]
+  ],
+  "report": "`ast.compare` returns `True` for trees that are clearly different. For example, `ast.compare(ast.parse(\"x = 10\"), ast.parse(\"x\"))` returns `True` when I expected `False`, and `ast.compare(ast.Sub(), ast.Add())` also returns `True` instead of `False`. It also treats `ast.parse(\"'%s' % (a,)\")` as equal to a tree whose right-hand side is a different node shape, so it can't be relied on to tell structurally different code apart.",
+  "set": "tune"
+ },
+ {
+  "id": 34,
+  "module": "pstats",
+  "test": "test_pstats",
+  "line": 137,
+  "old": " is ",
+  "new": " is not ",
+  "failing": [
+   [
+    "test_add",
+    "test.test_pstats.StatsTestCase.test_add"
+   ],
+   [
+    "test_get_stats_profile",
+    "test.test_pstats.StatsTestCase.test_get_stats_profile"
+   ],
+   [
+    "test_load_equivalent_to_init",
+    "test.test_pstats.StatsTestCase.test_load_equivalent_to_init"
+   ],
+   [
+    "test_loading_wrong_types",
+    "test.test_pstats.StatsTestCase.test_loading_wrong_types"
+   ]
+  ],
+  "report": "Calling `pstats.Stats()` with no arguments raises `TypeError: Cannot create or construct a <class 'pstats.Stats'> object from None`. I expected it to return an empty `Stats` object, as it does when I pass `stream=stream`, which also fails with the same error. Separately, after profiling a script that calls a function named `pass1`, `get_stats_profile()` returns no function entries, so `'pass1'` is missing from the results even though it was called.",
+  "set": "tune"
+ },
+ {
+  "id": 35,
+  "module": "filecmp",
+  "test": "test_filecmp",
+  "line": 60,
+  "old": "False",
+  "new": "True",
+  "failing": [
+   [
+    "test_different",
+    "test.test_filecmp.FileCompareTestCase.test_different"
+   ],
+   [
+    "test_dircmp_different_file",
+    "test.test_filecmp.DirCompareTestCase.test_dircmp_different_file"
+   ]
+  ],
+  "report": "`filecmp.cmp()` reports two files with different contents as equal. I called `filecmp.cmp(a, b)` on two files that differ, and it returned `True`; I expected `False`. The same problem shows up in `filecmp.dircmp`: when comparing two directories where `file` matches and `file2` differs, `same_files` came back as `['file', 'file2']` instead of `['file']`.",
+  "set": "tune"
+ },
+ {
+  "id": 100,
+  "set": "build",
+  "module": "traceback",
+  "test": "test_traceback",
+  "ask": "`walk_stack` in the traceback module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 102,
+  "set": "build",
+  "module": "filecmp",
+  "test": "test_filecmp",
+  "ask": "`cmpfiles` in the filecmp module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 103,
+  "set": "build",
+  "module": "http/cookiejar",
+  "test": "test_http_cookiejar",
+  "ask": "`LWPCookieJar.as_lwp_str` in the http.cookiejar module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 104,
+  "set": "build",
+  "module": "gettext",
+  "test": "test_gettext",
+  "ask": "`c2py` in the gettext module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 106,
+  "set": "build",
+  "module": "tomllib/_parser",
+  "test": "test_tomllib",
+  "ask": "`make_safe_parse_float` in the tomllib._parser module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 107,
+  "set": "build",
+  "module": "ipaddress",
+  "test": "test_ipaddress",
+  "ask": "`_find_address_range` in the ipaddress module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 108,
+  "set": "build",
+  "module": "optparse",
+  "test": "test_optparse",
+  "ask": "`_match_abbrev` in the optparse module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 109,
+  "set": "build",
+  "module": "plistlib",
+  "test": "test_plistlib",
+  "ask": "`dump` in the plistlib module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 111,
+  "set": "build",
+  "module": "zipfile/__init__",
+  "test": "test_zipfile",
+  "ask": "`is_zipfile` in the zipfile module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 112,
+  "set": "build",
+  "module": "fnmatch",
+  "test": "test_fnmatch",
+  "ask": "`filter` in the fnmatch module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 114,
+  "set": "build",
+  "module": "http/cookies",
+  "test": "test_http_cookies",
+  "ask": "`BaseCookie.load` in the http.cookies module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 115,
+  "set": "build",
+  "module": "difflib",
+  "test": "test_difflib",
+  "ask": "`HtmlDiff._tab_newline_replace` in the difflib module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 116,
+  "set": "build",
+  "module": "shlex",
+  "test": "test_shlex",
+  "ask": "`shlex.get_token` in the shlex module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 118,
+  "set": "build",
+  "module": "configparser",
+  "test": "test_configparser",
+  "ask": "`RawConfigParser._validate_key_contents` in the configparser module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 119,
+  "set": "build",
+  "module": "tarfile",
+  "test": "test_tarfile",
+  "ask": "`is_tarfile` in the tarfile module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 120,
+  "set": "build",
+  "module": "cmd",
+  "test": "test_cmd",
+  "ask": "`Cmd.parseline` in the cmd module is not implemented yet. Please implement it so it does what its docstring says."
+ },
+ {
+  "id": 200,
+  "set": "find",
+  "module": "heapq",
+  "name": "heapreplace",
+  "want": [
+   "heapq.py",
+   "heapreplace"
+  ],
+  "ask": "Where is the code that removes the smallest item from a min-priority queue and inserts a new item in a single step, rather than doing a separate removal followed by an insertion? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 201,
+  "set": "find",
+  "module": "bisect",
+  "name": "insort_right",
+  "want": [
+   "bisect.py",
+   "insort_right"
+  ],
+  "ask": "Where in the code is a new element placed into an already-ordered list so the order is preserved, going after any equal existing entries, with optional bounds on the searched range and an optional custom sort-key function? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 202,
+  "set": "find",
+  "module": "shutil",
+  "name": "rmtree",
+  "want": [
+   "shutil.py",
+   "rmtree"
+  ],
+  "ask": "Where in the codebase is the logic that removes an entire folder along with everything inside it, including a way to skip over failures or hand them to a custom callback, and optionally work relative to an already-open directory handle? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 203,
+  "set": "find",
+  "module": "tempfile",
+  "name": "_candidate_tempdir_list",
+  "want": [
+   "tempfile.py",
+   "_candidate_tempdir_list"
+  ],
+  "ask": "Where in the codebase is the list of possible folders built up, such as environment-variable overrides, the current working directory, and standard system locations, that gets tried when looking for a place to store scratch files? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 204,
+  "set": "find",
+  "module": "glob",
+  "name": "selector",
+  "want": [
+   "glob.py",
+   "selector"
+  ],
+  "ask": "Where in the code is the logic that takes a starting directory and a wildcard-style pattern split into segments, then walks through the filesystem and filters entries at each level to return the matching paths? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 205,
+  "set": "find",
+  "module": "pathlib/__init__",
+  "name": "as_posix",
+  "want": [
+   "__init__.py",
+   "as_posix"
+  ],
+  "ask": "Where in the codebase is a file path converted into text that always uses forward slashes as separators, regardless of the operating system's native separator? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 206,
+  "set": "find",
+  "module": "asyncio/tasks",
+  "name": "create_eager_task_factory",
+  "want": [
+   "tasks.py",
+   "create_eager_task_factory"
+  ],
+  "ask": "Where in the codebase is the helper that builds a hook for an event loop so that newly created asynchronous jobs begin running right away instead of waiting to be queued, while letting you plug in your own job class? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 207,
+  "set": "find",
+  "module": "concurrent/futures/_base",
+  "name": "set_running_or_notify_cancel",
+  "want": [
+   "_base.py",
+   "set_running_or_notify_cancel"
+  ],
+  "ask": "Where in the code does a pending unit of asynchronous work get switched into its active state before execution, or get skipped with waiting threads notified if it was already cancelled? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 208,
+  "set": "find",
+  "module": "logging/handlers",
+  "name": "close",
+  "want": [
+   "handlers.py",
+   "close"
+  ],
+  "ask": "Where is the logic that writes out any buffered data and then delegates to the superclass to finish shutting down a handler? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 209,
+  "set": "find",
+  "module": "smtplib",
+  "name": "auth_plain",
+  "want": [
+   "smtplib.py",
+   "auth_plain"
+  ],
+  "ask": "Where is the callback implemented that builds the credentials string for a mailbox login mechanism sending the username and password together, using the user and password values stored on the connection object? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 210,
+  "set": "find",
+  "module": "ftplib",
+  "name": "sendeprt",
+  "want": [
+   "ftplib.py",
+   "sendeprt"
+  ],
+  "ask": "Where in the code does the client tell an FTP server, using the extended passive/active-style data connection command for IPv6-capable addressing, to connect back to the local machine's address on a specified port? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 211,
+  "set": "find",
+  "module": "imaplib",
+  "name": "deleteacl",
+  "want": [
+   "imaplib.py",
+   "deleteacl"
+  ],
+  "ask": "Where in the codebase does a client strip all access permissions that a given user or identifier has been granted on a particular mailbox, returning the server's response status and data? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 212,
+  "set": "find",
+  "module": "socketserver",
+  "name": "get_request",
+  "want": [
+   "socketserver.py",
+   "get_request"
+  ],
+  "ask": "Where in the code does the server accept an incoming connection and obtain both the data sent by the client and the address it came from, and can that step be customized by a subclass? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 213,
+  "set": "find",
+  "module": "selectors",
+  "name": "register",
+  "want": [
+   "selectors.py",
+   "register"
+  ],
+  "ask": "Where in the code does an I/O multiplexer start watching a file or socket for readiness to read or write, attaching user-supplied data to it, and reject invalid event masks or duplicate entries? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 214,
+  "set": "find",
+  "module": "functools",
+  "name": "lru_cache",
+  "want": [
+   "functools.py",
+   "lru_cache"
+  ],
+  "ask": "Where is the decorator implemented that wraps a function so its results are remembered for repeated arguments, evicts the entry that was used longest ago once a size limit is reached, can optionally keep arguments of different types separate, and exposes hit/miss statistics and a way to clear the stored results? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 215,
+  "set": "find",
+  "module": "random",
+  "name": "randrange",
+  "want": [
+   "random.py",
+   "randrange"
+  ],
+  "ask": "Where in the codebase is the logic that picks a random integer from a start/stop/step span, including very large spans, without building the full list of values? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 216,
+  "set": "find",
+  "module": "locale",
+  "name": "_build_localename",
+  "want": [
+   "locale.py",
+   "_build_localename"
+  ],
+  "ask": "Where in the codebase is the logic that joins a language code and an encoding from a two-element pair into a single locale string without applying any alias lookups or normalization? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 217,
+  "set": "find",
+  "module": "codecs",
+  "name": "read",
+  "want": [
+   "codecs.py",
+   "read"
+  ],
+  "ask": "Where is the logic that pulls a requested number of characters from an underlying byte stream, decodes them, keeps leftover buffered data between calls, and optionally returns just the first line if decoding fails partway through? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 218,
+  "set": "find",
+  "module": "tokenize",
+  "name": "_transform_msg",
+  "want": [
+   "tokenize.py",
+   "_transform_msg"
+  ],
+  "ask": "Where is the code that adjusts the wording of syntax-error messages produced by the low-level C-based lexer so they match what the older pure-Python lexing library used to report? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ },
+ {
+  "id": 219,
+  "set": "find",
+  "module": "unittest/mock",
+  "name": "_call_matcher",
+  "want": [
+   "mock.py",
+   "_call_matcher"
+  ],
+  "ask": "Where in the codebase are two recorded invocations normalized into a comparable form, using the target's signature to bind positional and keyword arguments when possible and falling back to the raw arguments otherwise, so that they can be checked for equality? This is about the code in this repo. Answer with the file, the function name and the line. Do not change anything."
+ }
+]

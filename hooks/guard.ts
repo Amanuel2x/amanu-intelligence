@@ -1,7 +1,7 @@
 // Stops a risky call until Claude has looked at what it touches. It checks what ran, never what Claude says about it.
 import { collectExecutableBodies, commandBasename, findGitSubcommand, isDestructiveBash, isDestructiveGit, quoteAwareSegments, stripHeredocBodies } from './vendor/gateguard'
 
-const CODE = /\.(?:[cm]?[jt]sx?|py|go|rs|rb|php|java|kts?|swift|cs|cpp|cc|c|h|hpp|dart|vue|svelte|sql|sh|ipynb)$/i
+export const CODE = /\.(?:[cm]?[jt]sx?|py|go|rs|rb|php|java|kts?|swift|cs|cpp|cc|c|h|hpp|dart|vue|svelte|sql|sh|ipynb)$/i
 const TEST = /(?:^|\/)(?:tests?|__tests__|spec)\/|[._-](?:test|spec)\.[^/]+$|(?:^|\/)test_[^/]+$/i
 const COMMON = /^(?:index|main|page|route|layout|mod|__init__|types|utils|app)\.[^.]+$/i
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh'])

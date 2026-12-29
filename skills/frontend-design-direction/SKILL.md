@@ -1,6 +1,6 @@
 ---
 name: frontend-design-direction
-description: Set an ECC-specific frontend design direction for production UI work. Use when building or improving websites, dashboards, applications, components, landing pages, visual tools, or any web UI that needs stronger product-specific design judgment.
+description: "Design direction for web UI. Use when building or restyling a page, app or component."
 metadata:
   origin: community
 ---

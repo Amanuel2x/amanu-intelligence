@@ -1,6 +1,6 @@
 ---
 name: goal
-description: "Turn a fuzzy intent into a measurable goal with cited-evidence acceptance criteria. 4-step lifecycle (define → track → verify → close). The goal file in the repo is canonical, GitHub issue is the mirror. Strict verify: every checkbox needs cited evidence at close — no belief-based closures. Subcommands: '/goal <intent>', '/goal list', '/goal verify <slug>', '/goal close <slug>', '/goal sync <slug>'. Examples: '/goal ship the export-api backend endpoint', '/goal verify export-api-recovery', '/goal list'."
+description: "Turns an intent into a goal with checks that need cited evidence to close."
 ---
 
 # /goal — Measurable Goals with Cited-Evidence Closure

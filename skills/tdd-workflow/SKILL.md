@@ -4,6 +4,7 @@ description: Use this skill when writing new features, fixing bugs, or refactori
 argument-hint: <path/to/*.plan.md>
 metadata:
   origin: ECC
+disable-model-invocation: true
 ---
 
 # Test-Driven Development Workflow

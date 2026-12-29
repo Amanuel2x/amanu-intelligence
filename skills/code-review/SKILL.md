@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Code review — local uncommitted changes or GitHub PR (pass PR number/URL for PR mode)
+description: "Reviews local changes or a GitHub PR."
 argument-hint: [pr-number | pr-url | blank for local review]
 ---
 

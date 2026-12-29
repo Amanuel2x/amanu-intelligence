@@ -37,7 +37,7 @@ export type Usage = { status: 'idle' | 'busy' | 'done' | 'failed'; audit: Audit 
 /** One thing Claude did: handed work to an agent, asked recall, loaded a skill, or ran a tool. */
 export type Act = {
   id: string
-  kind: 'agent' | 'recall' | 'skill' | 'grep' | 'tool'
+  kind: 'agent' | 'recall' | 'skill' | 'grep' | 'tool' | 'guard'
   name: string
   detail: string
   model: string
@@ -55,6 +55,8 @@ export type Act = {
   at: number
   seconds: number | null
 }
+/** Code files changed this session, those no test run has covered since, and how the last run went. */
+export type Work = { changed: string[]; untested: string[]; tests: '' | 'passed' | 'failed' }
 export type Scope = '' | 'code' | 'note' | 'session'
 /** A section picked in the pane, by its `path:line`, with the text Claude will get. */
 /** Calls of one kind, and the tokens they returned in all. */
@@ -86,6 +88,9 @@ declare module 'claude-code' {
       only: '' | 'job' | 'search'
       context: Shaped<{ tokens: number; window: number }>
       goal: string
+      work: Shaped<Work>
+      /** The last next step that was taken or skipped, so it is not offered again. */
+      skipped: string
       isWorking: boolean
       isHidden: boolean
       isServing: boolean

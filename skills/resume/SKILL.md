@@ -1,6 +1,6 @@
 ---
 name: resume
-description: "Boot a new Claude session with full context — reads MEMORY.md, Next Session Briefing, relevant CLAUDE.md, and recent session logs. Use at session start. Supports optional scope filter and topic keyword. Examples: '/resume', '/resume 5', '/resume backend', '/resume 10 auth'."
+description: "Loads this project's notes and recent session logs. Use when asked to pick up earlier work."
 ---
 
 # /resume — Boot Session with Full Context

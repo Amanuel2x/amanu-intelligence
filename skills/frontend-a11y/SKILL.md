@@ -6,6 +6,7 @@ description: >
   Use when building any interactive UI component or form.
 metadata:
   origin: community
+disable-model-invocation: true
 ---
 
 # Frontend Accessibility Patterns

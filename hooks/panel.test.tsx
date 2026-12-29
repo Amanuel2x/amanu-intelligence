@@ -63,7 +63,7 @@ function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = [], hel
   on('store.set', (_, e) => { kept.set(e.key, e.value); return { value: undefined } as never })
   on('prompt.submit', (_, e) => ({ text: e.text, context: e.context }) as never)
   on('prompt.fill', (_, e) => ({ isFilled: true, text: e.text, cursor: 0 }) as never)
-  on('turn.start', () => ({}) as never)
+  on('turn.start', (_, e) => ({ turnId: e.turnId }) as never)
   on('turn.step', async function* (_, e) {
     const usage = { input_tokens: 1e6, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, model: e.model }
     return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage } as never
@@ -98,10 +98,10 @@ test('before anything is measured the bar shows the last figure, and never a fal
   expect(await shows($, { ...BAND, surface: 'desktop' }, /\$7\.00 saved/)).toBe(true)
 })
 
-test('with no figure yet the bar says it is counting', async ($, on) => {
+test('with no figure yet the bar offers a next step and no false zero', async ($, on) => {
   engine(on, null)
   const site = { ...BAND, surface: 'desktop' } as const
-  expect(await shows($, site, /Adding up savings/)).toBe(true)
+  expect(await shows($, site, /Where did I leave off/)).toBe(true)
   expect(await shows($, site, /\$0\.00/)).toBe(false)
 })
 
@@ -152,7 +152,7 @@ test('Hide takes the bar away', async ($, on) => {
   engine(on, LOG)
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   await band.press({ key: 'hide' })
-  expect(Boolean(await band.find({ type: 'Text', text: /saved|Goal/ }))).toBe(false)
+  expect(Boolean(await band.find({ type: 'Text', text: /saved|Goal|New session/ }))).toBe(false)
   await band.unmount()
 })
 
@@ -190,7 +190,7 @@ test('a call shows while it is still running, and a refused one leaves no row', 
   release()
   await call
   expect(await shows($, site, /^1 line$/)).toBe(true)
-  expect(await shows($, { ...BAND, surface: 'desktop' }, /^Goal$/)).toBe(true)
+  expect(await shows($, { ...BAND, surface: 'desktop' }, /^Search$/)).toBe(true)
 
   await $.tool.call({ tool: 'Read', file_path: '/refuse' } as never)
   expect(await shows($, site, /refuse/)).toBe(false)
@@ -398,4 +398,96 @@ test('recall answers even when its process fails to finish', async ($, on) => {
   for (const input of [{ questions: ['where is x'] }, { exact: 'x' }]) {
     expect(JSON.stringify(await $.tool.run({ tool: 'mcp__amanu-intelligence__recall', ...input } as never))).toContain('grep in Bash')
   }
+})
+
+/** The engine without the events a test answers itself. */
+const without = (on: Parameters<typeof engine>[0], ...mine: string[]) => ((event: string, ...rest: unknown[]) => { if (!mine.includes(event)) (on as (...a: unknown[]) => void)(event, ...rest) }) as typeof on
+
+test('the bar and the pane offer a next step, and a press does it', async ($, on) => {
+  engine(without(on, 'tool.call', 'prompt.submit', 'session.usage'), LOG)
+  const sent: string[] = []
+  let compacted = 0
+  let percent = 10
+  on('tool.call', (_, e) => ({ result: {}, text: /pytest/.test(JSON.stringify(e)) ? '2 failed' : 'ok' }) as never)
+  on('prompt.submit', (_, e) => { sent.push(e.text); return { text: e.text } as never })
+  on('session.compact', () => { compacted++; return { messages: [{ role: 'user', text: 'x', toolUses: [] }] } as never })
+  on('session.usage', () => ({ value: { startedAt: 0, rateLimits: [], context: { tokens: percent * 2000, window: 200_000, percent }, cost: { usd: 1 } } }) as never)
+  await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
+  const band = { ...BAND, surface: 'desktop' } as const
+  const pane = { ...PANE, surface: 'desktop' } as const
+  const press = async (site: typeof band | typeof pane, key: string) => { const ui = await $.ui.mount(site as never); await ui.press({ key }); await ui.unmount() }
+
+  // a write lands just after the act that made it
+  const gone = async (site: typeof band | typeof pane, text: RegExp) => {
+    for (let n = 0; n < 20; n++) {
+      const ui = await $.ui.mount(site as never)
+      const found = await ui.find({ type: 'Text', text })
+      await ui.unmount()
+      if (!found) return true
+    }
+    return false
+  }
+  await press(band, 'next')
+  expect(sent.at(-1)).toContain('leave off')
+  expect(await gone(band, /New session/)).toBe(true) // taken once, not offered again
+
+  await $.tool.call({ tool: 'mcp__amanu-intelligence__recall', questions: ['login'] } as never)
+  await $.tool.call({ tool: 'Edit', file_path: '/project/src/cap.ts', old_string: 'a', new_string: 'b' } as never)
+  expect(await gone(band, /1 file not tested/)).toBe(true) // the guard stopped it, nothing changed
+  expect(await shows($, pane, /You have not searched for what uses cap\.ts/)).toBe(true)
+  await $.tool.call({ tool: 'mcp__amanu-intelligence__recall', questions: ['cap.ts'] } as never)
+  await $.tool.call({ tool: 'Edit', file_path: '/project/src/cap.ts', old_string: 'a', new_string: 'b' } as never)
+  for (const site of [band, pane]) expect(await shows($, site, /1 file not tested/)).toBe(true)
+  expect(await shows($, pane, /^not tested$/)).toBe(true)
+  await $.turn.start({ turnId: 't' } as never)
+  expect(await gone(band, /not tested/)).toBe(true) // nothing is offered while Claude works
+  await $.turn.complete({ answer: '', reason: 'answer' } as never)
+
+  await $.tool.call({ tool: 'Bash', command: 'pytest -q' })
+  await press(pane, 'next')
+  expect(sent.at(-1)).toContain('last test run failed')
+
+  await $.tool.call({ tool: 'Bash', command: 'npm test' })
+  expect(await shows($, pane, /tests pass\./)).toBe(true)
+  await press(pane, 'skip')
+  expect(await gone(pane, /tests pass\./)).toBe(true)
+  percent = 82
+  await $.turn.complete({ answer: '', reason: 'answer' } as never)
+  await press(band, 'next')
+  expect(compacted).toBe(1)
+})
+
+test('nothing stays running after it ended', async ($, on) => {
+  engine(on, LOG)
+  let agents = [{ id: 'a1', status: 'running' }]
+  on('agent.list', () => ({ value: agents }) as never)
+  await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
+  await $.agent.spawn({ prompt: 'x', description: 'Find the cap', subagentType: 'scout' } as never)
+  const band = { ...BAND, surface: 'desktop' } as const
+  await $.turn.complete({ answer: '', reason: 'answer' } as never)
+  expect(await shows($, band, /▶ scout/)).toBe(true) // in the background and still at it
+  agents = [{ id: 'a1', status: 'killed' }]
+  await $.turn.complete({ answer: '', reason: 'aborted' } as never)
+  expect(await shows($, band, /▶ scout/)).toBe(false)
+})
+
+test('every button in the pane does something', async ($, on) => {
+  const ran: string[][] = []
+  engine(without(on, 'prompt.fill'), { ...LOG, recent: { job: [{ at: 1, name: 'scout', detail: 'Find the old cap' }], search: [] } }, ran)
+  const filled: string[] = []
+  on('prompt.fill', (_, e) => { filled.push(e.text); return { isFilled: true, text: e.text, cursor: 0 } as never })
+  await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
+  const site = { ...PANE, surface: 'desktop' } as const
+  await shows($, site, /never there/)
+  const ui = await $.ui.mount(site)
+  await ui.press({ key: 'only-job' })
+  await ui.press({ key: 'past-job-0' })
+  expect(filled.at(-1)).toContain('scout')
+  await ui.press({ key: 'tab-usage' })
+  await ui.unmount()
+  expect(await shows($, site, /Trim b\/CLAUDE\.md/)).toBe(true)
+  const usage = await $.ui.mount(site)
+  await usage.press({ key: 'fix-1' })
+  expect(filled.at(-1)?.length).toBeGreaterThan(40)
+  await usage.unmount()
 })

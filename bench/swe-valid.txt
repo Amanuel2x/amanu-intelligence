@@ -1,0 +1,126 @@
+django__django-14608 4.0 ok
+django__django-14500 4.0 ok
+django__django-13933 4.0 ok
+django__django-15554 4.1 ok
+django__django-14373 4.0 ok
+django__django-14011 4.0 ok
+django__django-15022 4.1 ok
+django__django-15569 4.1 ok
+sympy__sympy-19783 1.7 ok
+sympy__sympy-19495 1.7 ok
+django__django-14007 4.0 ok
+django__django-16116 4.2 ok
+sympy__sympy-23824 1.12 ok
+sympy__sympy-22714 1.10 ok
+sympy__sympy-21612 1.9 ok
+django__django-15252 4.1 ok
+django__django-15572 4.1 ok
+django__django-15930 4.2 ok
+django__django-16333 4.2 ok
+django__django-14493 4.0 ok
+sympy__sympy-23950 1.12 ok
+django__django-14349 4.0 passes before the fix
+sympy__sympy-24661 1.12 ok
+django__django-14404 4.0 ok
+django__django-15695 4.1 ok
+django__django-14434 4.0 1 of 134 not passing, 'Tests renaming of the table'
+django__django-14376 4.0 ok
+django__django-15499 4.1 ok
+django__django-14765 4.0 ok
+sympy__sympy-21379 1.9 ok
+sympy__sympy-23413 1.11 ok
+django__django-16256 4.2 ok
+sympy__sympy-20590 1.7 ok
+sympy__sympy-24066 1.12 ok
+django__django-15503 4.1 ok
+django__django-14017 4.0 ok
+django__django-15037 4.1 FileExistsError(17, 'File exists')
+django__django-15851 4.2 ok
+django__django-14053 4.0 ok
+sympy__sympy-19346 1.7 ok
+django__django-16032 4.2 ok
+django__django-16263 4.2 ok
+django__django-15278 4.1 ok
+sympy__sympy-24539 1.12 ok
+sympy__sympy-20438 1.8 ok
+django__django-15741 4.2 ok
+django__django-16136 4.2 ok
+django__django-14315 4.0 passes before the fix
+django__django-14752 4.0 ok
+django__django-16255 4.2 ok
+sympy__sympy-21930 1.9 ok
+django__django-14855 4.0 ok
+django__django-15987 4.2 ok
+django__django-15277 4.1 ok
+django__django-16100 4.2 ok
+django__django-14559 4.0 ok
+django__django-14034 4.0 ok
+django__django-15368 4.1 ok
+django__django-14672 4.0 ok
+django__django-14771 4.1 ok
+sympy__sympy-21847 1.9 ok
+django__django-16315 4.2 ok
+django__django-14534 4.0 ok
+sympy__sympy-23534 1.11 ok
+django__django-15315 4.1 ok
+django__django-15467 4.1 ok
+django__django-15127 4.1 ok
+django__django-15128 4.1 ok
+django__django-13964 4.0 ok
+django__django-14915 4.1 ok
+django__django-14351 4.0 ok
+django__django-15382 4.1 ok
+sympy__sympy-21596 1.9 ok
+django__django-14792 4.0 ok
+django__django-15629 4.1 ok
+sympy__sympy-22456 1.10 ok
+django__django-14140 4.0 ok
+django__django-15098 4.1 ok
+django__django-14089 4.0 ok
+sympy__sympy-24213 1.12 ok
+django__django-15161 4.1 ok
+django__django-15104 4.1 ok
+django__django-15103 4.1 ok
+django__django-14725 4.1 ok
+django__django-15268 4.1 ok
+django__django-14539 4.0 ok
+sympy__sympy-24562 1.12 1 of 106 not passing, 'test_Float'
+django__django-16139 4.2 ok
+sympy__sympy-20801 1.8 1 of 97 not passing, 'test_Float'
+django__django-16145 4.2 ok
+django__django-13925 4.0 ok
+django__django-15380 4.1 ok
+django__django-14155 4.0 ok
+django__django-14787 4.1 ok
+django__django-14238 4.0 ok
+django__django-14122 4.0 ok
+django__django-15957 4.2 ok
+django__django-13809 4.0 ok
+django__django-14631 4.0 ok
+django__django-15375 4.1 ok
+django__django-15863 4.2 ok
+sympy__sympy-20916 1.8 ok
+sympy__sympy-19637 1.7 ok
+django__django-15525 4.1 ok
+sympy__sympy-19954 1.7 ok
+sympy__sympy-20154 1.7 ok
+django__django-16429 4.2 passes before the fix
+django__django-15731 4.2 ok
+django__django-15814 4.2 ok
+sympy__sympy-20428 1.8 ok
+django__django-15280 4.1 ok
+django__django-15732 4.2 ok
+django__django-15973 4.2 FileExistsError(17, 'File exists')
+django__django-15916 4.2 ok
+sympy__sympy-23262 1.11 2 of 62 not passing, 'test_integral'
+django__django-14580 4.0 ok
+sympy__sympy-22914 1.10 ok
+django__django-14170 4.0 ok
+sympy__sympy-22080 1.10 2 of 94 not passing, 'test_integral'
+django__django-16082 4.2 ok
+django__django-15563 4.1 ok
+sympy__sympy-24443 1.12 ok
+django__django-15561 4.1 ok
+django__django-14999 4.1 ok
+django__django-14311 4.0 ok
+of 125

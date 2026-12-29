@@ -444,3 +444,113 @@ Amanu Intelligence itself is the **router** and the **research stage** — the t
 **Will the autonomous lane run without a human?** Only for tickets you explicitly labeled `auto` (or that research downgraded). Unlabeled work never runs unattended.
 
 **Cursor caveats?** Confirm your model IDs with `cursor-agent --list-models`; `cursor-agent -p` has been reported to occasionally hang on exit (wrap CI in a timeout).
+
+---
+
+# The plugin in detail
+
+## What's inside
+
+| Piece | What it does |
+|---|---|
+| `start` | A one minute report on your project. Brief, recall against grep, settings to change. |
+| `skill-chooser` | One turn to route. Task card, three skills at most, cheapest capable model. |
+| `scout` and `builder` | A Haiku finder and a Sonnet implementer. |
+| `recall` | Local search over notes, sessions and code. Ask it before you grep. |
+| Project state | A short brief of the repo at session start. It refreshes itself after a commit, merge, pull or push. |
+| `gc` | Cleans the index, sums up old session logs and lists duplicate notes and dead links. It asks before it touches your files. |
+| Bundled skills | All 303 of them, the full skill library including ECC and ponytail. Credits are in [skills/THIRD_PARTY_NOTICES.md](../skills/THIRD_PARTY_NOTICES.md). |
+| `dedupe` | Finds skills you also have elsewhere. It can turn off a plugin this one fully covers, and asks first. |
+| `audit` | Shows which of your settings waste tokens. Nothing leaves your machine. |
+| Bar and pane | What Claude is doing right now, what you saved, and recall search, beside the chat. |
+| `savings.py` | What cheaper models saved you, from your own logs. |
+| `console` | A local GUI for recall, usage and the stack. |
+| Prompt hook | Reminds Claude to route real tasks. Stays quiet on "ok" and "ship it". |
+| Fix agent | Sentry alert in, pull request out. Setup is in [persistent/sentry-agent](../persistent/sentry-agent/README.md). |
+| `amanu` and `amanu-watcher` | The ticket lanes. See the [guide](#top). |
+
+## Where it runs
+
+It is an add-on to Claude Code. You keep prompting the way you do now and the plugin works inside the session.
+
+| Where | What you do | Console |
+|---|---|---|
+| Terminal | Prompt as usual. Slash commands are there if you want them. | Opens in your browser |
+| Desktop app | Same | Opens in the side panel |
+| Web and mobile | See the note below | Not available. Ask for recall or audit and you get text. |
+
+The slash commands are `/amanu-intelligence:start`, `:skill-chooser`, `:recall`, `:audit`, `:dedupe` and `:console`.
+
+**First run.** The first session after install sets `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` in `~/.claude/settings.json`, so subagents stop inheriting your top model. It only does this when the value is not set yet. It backs the file up first and tells you what it did. Set `AMANU_NO_TUNE=1` before that session to skip it. Everything else in the tune-up goes through `/amanu-intelligence:audit`, which asks before it changes anything.
+
+**Web and mobile.** Those sessions run in the cloud, and the Claude Code docs say cloud sessions do not add the plugin marketplaces a repo lists. Skills inside a repo do carry over. To get the chooser there, copy it into the repo you work on and commit it. This path has not been tested yet.
+
+```bash
+mkdir -p .claude/skills && cp -R path/to/amanu-intelligence/skills/skill-chooser .claude/skills/
+```
+
+## Project state
+
+Every session starts with a brief of what the repo holds. Layout, stack, recent commits, the files that change most and the latest notes. It is built from the index with no model call and capped at 1,500 characters.
+
+It only writes inside `.amanu/` and adds one line to your local git exclude file. Your project files, your `.gitignore` and your git hooks are left alone. Set `AMANU_NO_STATE=1` to turn it off.
+
+## Recall
+
+```bash
+python3 amanu/recall.py query "what did we decide about retries"
+```
+
+Inside Claude Code, Claude gets the same search as a tool. It returns the ranked hits and up to 24 lines of source for each of the top three symbols. Add `--source` to get that in the terminal.
+
+In a small test on this repo, Haiku answered four lookup questions with 1.4 and with this version. When recall held the answer, two of the four, it took one search in place of three or four steps and finished about 20% sooner. The other two took as long as before.
+
+It runs on SQLite full-text search with the Python standard library, so there is nothing to install. Links in your notes become edges, so a note leads to the code it talks about. For an exact regex, `recall.py exact -- 'pattern'` lists every match by file and line. Inside Claude Code the main chat uses that and has no Grep tool. A grep sent through the shell gets the same answer when it is a single search of your project. Greps inside longer scripts, in other folders or over files git ignores still run as written. Set `recallFirst` to false to get Grep back. Recall does not read Claude's Read deny rules, so keep secrets in files git ignores.
+
+Set `AMANU_EMBED_URL` to an Ollama-compatible endpoint and recall adds semantic matches. That path is optional and has not been tested against a live model yet.
+
+## Console
+
+```bash
+python3 scripts/console.py
+```
+
+It serves on `127.0.0.1` only and makes no outside requests. Edit the four colors at the top of `assets/avatar.svg` to make the About page yours.
+
+## Guard
+
+Claude has to look before it breaks something. The guard refuses a recursive delete until that folder has been listed, a git command that discards work until it has checked git since the last edit, and a dropped table until it has read that table. The first edit to a code file waits for a search that reaches it. It checks what Claude ran. Asking again does not get past it.
+
+Deleting the whole project, its `.git`, your home folder or a system folder is always refused.
+
+It reads shell commands, so a script that deletes files on its own is not caught. Neither is a file changed through the shell. When a command does not show what it will delete, Claude is stopped once and asked to explain. Keep your backups. Set `guard` to false to turn it off.
+
+## The stack
+
+| Plugin | Profile | What it adds | License |
+|---|---|---|---|
+| amanu-intelligence | core | Everything above, with the ECC and ponytail skills | MIT |
+| frontend-design | core | Design direction for UI work | Apache-2.0 |
+| [ruflo](https://github.com/Amanuel2x/ruflo) | optional | Cost tracking | MIT |
+| vercel | optional | Vercel platform skills | Apache-2.0 |
+
+ECC and ponytail skills are bundled, so `--full` only adds what is not. Their hooks and agents stay in their own plugins. Everything written here is MIT. ruflo installs from a fork under this account. The two Apache-2.0 plugins come from the official marketplace and keep their own license. Set `AMANU_OWNER` to install from your own forks.
+
+## Updates
+
+Auto-update is off by default for plugins like this one. Turn it on once and new versions arrive on their own.
+
+1. Type `/plugin` in Claude Code.
+2. Open Marketplaces and select `amanu-intelligence`.
+3. Turn on auto-update.
+
+Claude Code checks a few minutes into a session. Run `/reload-plugins` to load a new version without a restart. To update by hand, run these.
+
+```bash
+claude plugin marketplace update amanu-intelligence
+```
+
+```bash
+claude plugin update amanu-intelligence@amanu-intelligence
+```
+
