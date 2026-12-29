@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0
+
+- Recall is a tool Claude calls directly. `scout` has it too. It returns the source of the top symbols with the hits. `recall.py query --source` does the same in the terminal.
+- Calls show in the bar and pane when they start, not when they end. Searches show their words and what they found.
+- The bar and every tab show your savings, your current goal and a moving line. The plugin's name is off the bar and pane.
+- Savings show at startup from the last figure for the project, then refresh.
+
 ## 1.4.0
 
 - The pane opens on a live view of the session. It lists subagents with their model, recall searches, skills and tool calls. Rows open for detail. It keeps short labels for the current session only.

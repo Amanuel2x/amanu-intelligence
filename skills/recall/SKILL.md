@@ -8,7 +8,7 @@ argument-hint: "[question]"
 
 The session already has a project state brief (branch, layout, recent commits, latest notes); query recall for details.
 
-Run from the project root:
+If you have the `mcp__amanu-intelligence__recall` tool, call it with 2 or 3 phrasings and skip the shell. Without it, run from the project root:
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/amanu/recall.py" query "$ARGUMENTS" "<other wording>" "<another>" --root .

@@ -357,6 +357,20 @@ def render(hits: list[dict], budget: int = 1200) -> str:
     return out
 
 
+def source(hits: list[dict], root=".", files: int = 3, lines: int = 24) -> str:
+    """Numbered source of the first few symbols, so the reader need not open the files."""
+    out = []
+    # a hit headed by its own path is a whole file, not a symbol
+    for h in [h for h in hits if h["kind"] == "code" and h["heading"] != h["path"]][:files]:
+        try:
+            text = (Path(root) / h["path"]).read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        body = text[h["line"] - 1:h["line"] - 1 + lines]
+        out.append("\n".join([f"--- {h['path']}"] + [f"{h['line'] + i}\t{l[:200]}" for i, l in enumerate(body)]))
+    return "\n".join(out)
+
+
 def _self_check() -> None:
     import tempfile
     os.environ.pop("AMANU_EMBED_URL", None)
@@ -381,6 +395,9 @@ def _self_check() -> None:
         assert query("rotate tokens", root=root)[0]["kind"] == "session"
         sym = query("verify_token", root=root)[0]
         assert (sym["path"], sym["line"], sym["kind"], sym["heading"]) == ("src/auth.py", 5, "code", "verify_token"), sym
+
+        assert source([sym], root) == "--- src/auth.py\n5\tdef verify_token(tok):\n6\t    return bool(tok)"
+        assert source([top, {**sym, "path": "gone.py"}], root) == "", "notes and missing files add nothing"
 
         vague, sharp = "reimbursement window length", "refund days"
         assert not query(vague, root=root) and query([vague, sharp], root=root)[0]["path"] == "docs/billing.md"
@@ -448,6 +465,7 @@ def main(argv: list[str] | None = None) -> int:
     qp.add_argument("-k", type=int, default=5)
     qp.add_argument("--json", action="store_true")
     qp.add_argument("--budget", type=int, default=1200)
+    qp.add_argument("--source", action="store_true", help="add the source of the top symbols")
     nb = sub.add_parser("neighbors")
     nb.add_argument("path")
     for p in (qp, nb, sub.add_parser("stats")):
@@ -460,6 +478,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(hits, ensure_ascii=False))
         else:
             print(render(hits, args.budget) or ("no hits" if not hits else "hits exceed --budget; raise it"))
+            if args.source:
+                print(source(hits, args.root))
         return 0
     fn = {"index": lambda: index(args.root), "stats": lambda: stats(args.root),
           "neighbors": lambda: neighbors(args.path, args.root)}[args.cmd]

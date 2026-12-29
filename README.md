@@ -29,7 +29,14 @@
 
 ---
 
-## What's new in 1.4
+## What's new in 1.5
+
+- Claude can call recall directly, with no skill to load and no shell. The answer includes the matching source, so it often has no file left to open.
+- Each search shows up the moment it starts, with the words Claude looked for. When it ends you see how much it found.
+- The bar and every tab show your savings and the goal you are working on.
+- Your savings come up right away, from the last figure for that project.
+
+From 1.4
 
 - The pane leads with how many tokens stayed out of your main chat, and how full Claude's context is with and without handoffs.
 - Below that is a live view. It shows each job Claude hands off, the model that got it, and every recall search as it happens. Click a row for more.
@@ -175,6 +182,10 @@ It only writes inside `.amanu/` and adds one line to your local git exclude file
 python3 amanu/recall.py query "what did we decide about retries"
 ```
 
+Inside Claude Code, Claude gets the same search as a tool. It returns the ranked hits and up to 24 lines of source for each of the top three symbols. Add `--source` to get that in the terminal.
+
+In a small test on this repo, Haiku answered four lookup questions with 1.4 and with this version. When recall held the answer, two of the four, it took one search in place of three or four steps and finished about 20% sooner. The other two took as long as before.
+
 It runs on SQLite full-text search with the Python standard library, so there is nothing to install. Links in your notes become edges, so a note leads to the code it talks about. Grep is still the right tool for an exact regex.
 
 Set `AMANU_EMBED_URL` to an Ollama-compatible endpoint and recall adds semantic matches. That path is optional and has not been tested against a live model yet.
@@ -191,7 +202,7 @@ It serves on `127.0.0.1` only and makes no outside requests. Edit the four color
 
 The pane has three tabs. Live follows your session as Claude works. It counts what subagents read, takes off the report they sent back, and shows the rest as tokens kept out of your chat. The figure without handoffs is an estimate, since it assumes your main model would have read the same things. Savings shows what cheaper models saved you. Recall searches your project, and a hit can go straight into your prompt.
 
-The bar shows one line above the prompt. While a subagent works, it names the agent, its model and its job. Open brings up the pane and Hide puts the bar away for the session. `/amanu-console` brings both back.
+The bar shows one line above the prompt with your savings and your current goal. The goal is your last full request, or the one you set with `/goal`. While Claude searches or a subagent works, the bar shows that instead. A line moves across the bar and every tab, fast while Claude works and slow while it waits. It holds still if your system asks for less motion. Open brings up the pane and Hide puts the bar away for the session. `/amanu-console` brings both back.
 
 The pane opens on its own when a session starts and the window is wide enough. You can turn off either one in the plugin's options under `/plugin`. Both need a Claude Code version that supports mods. On an older one the rest of the plugin works the same.
 
