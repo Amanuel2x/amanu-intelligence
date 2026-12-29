@@ -13,6 +13,7 @@
 - `audit.py --json` prints the counts for other tools.
 - Counters start from the session log, so a pane opened late is not at zero.
 - Live and Savings show how many times Claude used recall, grep and opened a file, and the tokens each one returned. Savings shows the last 30 days next to this session.
+- The chart has a set size, so a refresh does not move the page while you scroll.
 - Figures roll to their next value and keep their columns.
 - Lookup questions tell Claude to use recall first, and a first grep reminds it once.
 - Add to prompt sends the whole function or note section with your next prompt. The box keeps the short name. Delete the name and the section stays home.

@@ -401,6 +401,9 @@ function rolling($: EngineInterface, e: Parameters<EngineInterface['ui']['resolv
   return <Client key={`count-${key}`} module="./count.tsx" props={{ value, unit, color }} width={face.length} height={1} />
 }
 
+// The chart last drawn, kept until the totals move by a hundredth. A new picture makes the app load it again.
+let drawn = { total: -1, started: 0, source: '' }
+
 /** The two cost lines: before is the same work all on the main model, after is what ran. */
 function lines($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], points: [number, number, number][], started: number) {
   const alt = `Cost over time. ${usd(points.at(-1)?.[2] ?? 0)} on the main model alone, ${usd(points.at(-1)?.[1] ?? 0)} with work handed off.`
@@ -409,6 +412,10 @@ function lines($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve'
     return <Client key="chart" module="./chart.tsx" props={{ points, before: C.steel, after: C.amber, start: started }} width="100%" height={7} />
   }
   const { Svg } = $.ui.resolve(e) as Pick<Elements['desktop'], 'Svg'>
+  // a set size, so the page keeps its height and its scroll position while the picture loads
+  const size = { width: 340, height: 90 }
+  const total = points.at(-1)?.[2] ?? 0
+  if (drawn.source && drawn.started === started && Math.abs(total - drawn.total) < drawn.total / 100) return <Svg source={drawn.source} alt={alt} {...size} />
   const [w, tall, pad] = [640, 170, 4]
   const from = points[0]?.[0] ?? 0
   const span = Math.max(1, (points.at(-1)?.[0] ?? 1) - from)
@@ -423,7 +430,8 @@ function lines($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve'
     + `${mark}<polygon points="${path(2)} ${back}" fill="${C.steel}" fill-opacity="0.12"/>`
     + `<polyline points="${path(2)}" fill="none" stroke="${C.steel}" stroke-width="3" stroke-linejoin="round"/>`
     + `<polyline points="${path(1)}" fill="none" stroke="${C.amber}" stroke-width="3" stroke-linejoin="round"/></svg>`
-  return <Svg source={source} alt={alt} />
+  drawn = { total, started, source }
+  return <Svg source={source} alt={alt} {...size} />
 }
 
 function pulse($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], width: number | string, isBusy: boolean) {

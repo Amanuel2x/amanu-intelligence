@@ -328,6 +328,7 @@ test('past sessions fill the counters and draw the two lines', async ($, on) => 
     expect(await shows($, { ...PANE, surface }, /This session/, 'tab-savings')).toBe(true)
     const ui = await $.ui.mount({ ...PANE, surface })
     const svg = await ui.find({ type: 'Svg' })
+    expect(svg?.props).toMatchObject({ width: 340, height: 90 }) // unsized, it moves the scroll as it loads
     expect((svg?.props as { alt: string }).alt).toContain('$16.00 on the main model alone, $10.00 with work handed off')
     await ui.unmount()
   }
