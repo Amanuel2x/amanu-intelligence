@@ -75,7 +75,7 @@ def compare(root: Path, qs: list[str], deadline: float) -> tuple[list[str], str]
         if time.monotonic() > deadline:
             lines.append(f"  (time limit reached, {3 - done} comparisons skipped)")
             break
-        _, chars, _, _, both, _, _ = bench.run(root, {q: None})[0]
+        _, chars, _, _, both, *_ = bench.run(root, {q: None})[0]
         if not chars or not both:  # nothing to compare on one side
             continue
         hit = recall.query(q, k=1, root=root)[0]

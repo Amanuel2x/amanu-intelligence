@@ -102,8 +102,32 @@ def _kind(rel: str) -> str | None:
     return "code" if ext in CODE_EXT else None
 
 
-def _git_files(root: Path, depth: int = 0) -> list[str] | None:
-    """What git tracks or would track, nested repos included. None when root is no repo and holds none."""
+def _second_checkout(repo: Path, root: Path) -> bool:
+    """True for a linked git worktree whose main checkout is in `root` too. Its files would be found twice."""
+    try:
+        link = (repo / ".git").read_text(encoding="utf-8").strip().removeprefix("gitdir:").strip()
+    except (OSError, UnicodeDecodeError):  # a real repo has a .git folder
+        return False
+    main, sep, _ = os.path.join(repo, link).partition("/.git/worktrees/")  # a submodule says /.git/modules/
+    main = Path(main).resolve()
+    return bool(sep) and main.is_dir() and root.resolve() in (main, *main.parents)
+
+
+def _memory(root: Path) -> list[Path]:
+    """The notes Claude Code saved about this folder, or about a folder around it below home."""
+    home = Path.home().resolve()
+    base = Path(os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude")) / "projects"
+    out: list[Path] = []
+    for d in (root, *root.parents):
+        if d != root and home not in d.parents:  # notes kept at home are about other projects
+            break
+        out += sorted((base / re.sub(r"[^A-Za-z0-9]", "-", str(d)) / "memory").glob("*.md"))
+    return out
+
+
+def _git_files(root: Path, depth: int = 0, top: Path | None = None) -> list[str] | None:
+    """What git tracks or would track, nested repos included but not second checkouts of one. None when root is no repo and holds none."""
+    top = top or root
     ran = subprocess.run(["git", "-C", str(root), "ls-files", "-coz", "--exclude-standard"], capture_output=True)
     is_repo = ran.returncode == 0
     out = [f for f in ran.stdout.decode("utf-8", "replace").split("\0") if f] if is_repo else []
@@ -114,8 +138,8 @@ def _git_files(root: Path, depth: int = 0) -> list[str] | None:
                   if not any(part.startswith(".") or part in SKIP_DIRS for part in p.parent.relative_to(root).parts)}
         out = [f for f in out if f.rstrip("/") not in inner]
         for d in sorted(inner):
-            if (root / d / ".git").exists() and not (root / d).is_symlink():
-                out += [f"{d}/{f}" for f in _git_files(root / d, depth + 1) or []]
+            if (root / d / ".git").exists() and not (root / d).is_symlink() and not _second_checkout(root / d, top):
+                out += [f"{d}/{f}" for f in _git_files(root / d, depth + 1, top) or []]
     return sorted(set(out)) if is_repo else None
 
 
@@ -139,6 +163,9 @@ def _walk(root: Path) -> dict[str, int]:
     for full in Path(root).glob(".amanu/digest/*.md"):  # gc's session summaries, the one part of .amanu indexed
         if full.is_file() and not full.is_symlink():
             out[full.relative_to(root).as_posix()] = full.stat().st_mtime_ns
+    for full in _memory(Path(root).resolve()):  # outside the project, so kept under its full path
+        if full.is_file() and not full.is_symlink():
+            out[full.as_posix()] = full.stat().st_mtime_ns
     return out
 
 
@@ -504,7 +531,7 @@ def _braces(glob: str) -> list[str]:
 def _files(root: Path) -> list[str]:
     """Every file grep would be asked about: what git tracks or would track, else the walk."""
     found = _git_files(root)
-    found = list(_walk(root)) if found is None else found
+    found = [f for f in _walk(root) if not os.path.isabs(f)] if found is None else found
     return sorted({f for f in found if f and not Path(f).name.startswith(".env")})
 
 
@@ -542,7 +569,7 @@ def exact(pattern: str, root=".", paths=(), globs=(), ignore=False, word=False, 
                 rel = spot.relative_to(root).as_posix()
                 hits = set(files) if rel == "." else {f for f in files if f == rel or f.startswith(rel + "/")}
                 if not hits:
-                    raise AsWritten(f"{rel} is ignored by git or does not exist")
+                    raise AsWritten(f"{rel} is ignored by git, is a second checkout or does not exist")
                 wanted |= hits
             if not spots:
                 raise AsWritten(f"{p} matches no file")
@@ -822,6 +849,27 @@ def _self_check() -> None:
         first = index(root)
         SECONDS = was
         assert first["left"] == first["files"] and index(root)["left"] == 0, "a run out of time saves, and the next one goes on"
+        git("add", ".", at=root / "inner")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-qm", "x", at=root / "inner")
+        git("worktree", "add", "-q", str(root / "copy"), at=root / "inner")
+        assert "inner/app.py" in _walk(root) and not any(f.startswith("copy/") for f in _walk(root)), "a worktree beside its main checkout is not indexed twice"
+        assert "app.py" in _walk((root / "copy").resolve()), "working inside the worktree still indexes it"
+        config, before = root / "data/claude", os.environ.get("CLAUDE_CONFIG_DIR")
+        os.environ["CLAUDE_CONFIG_DIR"] = str(config)
+        try:
+            here = str(root.resolve())
+            for name, text in ((here, "We chose zebra pricing.\n"), (here + "-other", "Private walrus note.\n")):
+                saved = config / "projects" / re.sub(r"[^A-Za-z0-9]", "-", name) / "memory/note.md"
+                saved.parent.mkdir(parents=True)
+                saved.write_text("# Saved\n" + text, encoding="utf-8")
+            assert query("zebra pricing", root=root)[0]["path"].endswith("memory/note.md"), "Claude's saved notes are found"
+            assert not query("walrus", root=root), "another project's notes are not"
+            assert not any(os.path.isabs(f) for f in _files(root)), "exact search stays in the project"
+        finally:
+            if before is None:
+                del os.environ["CLAUDE_CONFIG_DIR"]
+            else:
+                os.environ["CLAUDE_CONFIG_DIR"] = before
         with closing(_connect(root)) as busy:  # a search while another run holds the lock
             busy.execute("BEGIN IMMEDIATE")
             assert query("capped", root=root, fresh=False)
