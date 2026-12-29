@@ -2,7 +2,9 @@
 
 ## 1.6.0
 
-- The first fuzzy grep after a prompt gets the recall answer in its place, and says so. Single words, exact names, single files, other folders and every later grep run as written. Turn it off with the `recallFirst` option.
+- Recall does exact searches. Pass `exact` for a regex and it lists every match by file and line.
+- The main chat no longer has the Grep tool. A single grep of your project sent by an agent or through the shell gets recall's answer. Greps in longer scripts, other folders and ignored files run as written. Turn this off with the `recallFirst` option.
+- On desktop the figures no longer roll. The rolling ones stopped the pane from scrolling.
 - The search count leaves out greps of other folders, which the index could not answer.
 - The Recall tab suggests names as you type and shows which part it is offering, the kind of thing it is and the file it is in. Suggestions come from a list held in memory, so a keystroke starts no process.
 - An empty field shows your recent searches, with Clear, and what Claude searched for most.

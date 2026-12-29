@@ -188,7 +188,7 @@ Inside Claude Code, Claude gets the same search as a tool. It returns the ranked
 
 In a small test on this repo, Haiku answered four lookup questions with 1.4 and with this version. When recall held the answer, two of the four, it took one search in place of three or four steps and finished about 20% sooner. The other two took as long as before.
 
-It runs on SQLite full-text search with the Python standard library, so there is nothing to install. Links in your notes become edges, so a note leads to the code it talks about. Grep is still the right tool for an exact regex.
+It runs on SQLite full-text search with the Python standard library, so there is nothing to install. Links in your notes become edges, so a note leads to the code it talks about. For an exact regex, `recall.py exact -- 'pattern'` lists every match by file and line. Inside Claude Code the main chat uses that and has no Grep tool. A grep sent through the shell gets the same answer when it is a single search of your project. Greps inside longer scripts, in other folders or over files git ignores still run as written. Set `recallFirst` to false to get Grep back. Recall does not read Claude's Read deny rules, so keep secrets in files git ignores.
 
 Set `AMANU_EMBED_URL` to an Ollama-compatible endpoint and recall adds semantic matches. That path is optional and has not been tested against a live model yet.
 

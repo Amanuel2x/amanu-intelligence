@@ -1,4 +1,4 @@
-import { sought } from './lookup'
+import { asRecall, isElsewhere } from './lookup'
 import { expect, test } from 'claude-code/testing'
 
 const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
@@ -72,10 +72,11 @@ function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = [], hel
   on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: 'a1' }))
   on('turn.complete', () => ({ text: '' }))
   on('session.root', () => ({ value: '/project' }))
+  on('session.cwd', () => ({ value: '/project' }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
     const out = e.argv.some(a => a.endsWith('savings.py')) ? log : e.argv.includes('--json') && e.argv.some(a => a.endsWith('audit.py')) ? AUDIT : e.argv.includes('titles') ? TITLES : e.argv.includes('blocks') ? [{ spot: 'amanu/recall.py:198', text: '--- amanu/recall.py:198-200\n198\tdef rrf(' }] : HITS
-    return { value: { exitCode: out === null ? 1 : 0, stdout: e.argv.includes('--source') ? 'src/a.ts:4 [code] cap' : JSON.stringify(out), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    return { value: { exitCode: out === null ? 1 : 0, stdout: e.argv.includes('--source') ? 'src/a.ts:4 [code] cap' : e.argv.includes('exact') ? '1 match in 1 file\nsrc/a.ts\n4: cap' : JSON.stringify(out), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
@@ -182,7 +183,7 @@ test('a call shows while it is still running, and a refused one leaves no row', 
   const held = new Promise<void>(done => { release = done })
   engine(on, LOG, [], held)
   const site = { ...PANE, surface: 'desktop' } as const
-  const call = $.tool.call({ tool: 'Bash', command: 'cd /a && grep -rn "slow one\\|two" src | head' })
+  const call = $.tool.call({ tool: 'Bash', command: 'npm test && grep -rn "slow one\\|two" src | head' })
   expect(await shows($, site, /slow one.*two/)).toBe(true)
   expect(await shows($, site, /^now$/)).toBe(true)
   expect(await shows($, { ...BAND, surface: 'desktop' }, /▶ grep/)).toBe(true)
@@ -286,7 +287,7 @@ test('every reply moves this session, priced at both models', async ($, on) => {
 
 test('a grep points Claude at recall, once', async ($, on) => {
   engine(on, LOG)
-  const grep = async () => ((await $.tool.call({ tool: 'Bash', command: 'grep -rn cap src' })) as { context?: string[] }).context?.length ?? 0
+  const grep = async () => ((await $.tool.call({ tool: 'Bash', command: 'npm test && grep -rn cap src' })) as { context?: string[] }).context?.length ?? 0
   expect([await grep(), await grep(), await grep()]).toEqual([1, 0, 0])
   await $.tool.call({ tool: 'mcp__amanu-intelligence__recall', questions: ['where is the cap'] } as never)
   expect([await grep(), await grep()]).toEqual([1, 0])
@@ -359,31 +360,34 @@ test('Usage and About draw on every surface and lead to the agent setup', async 
   expect(ran.filter(argv => argv.some(a => a.endsWith('audit.py'))).length).toBe(1) // one count, not one per visit
 })
 
-test('only a fuzzy search of this project goes to the index', () => {
-  const bash = (command: string) => sought('Bash', { command }, '/p')
-  expect(sought('Grep', { pattern: '(?i)daily.{0,20}(cap|limit)' }, '/p')?.words).toBe('daily cap limit')
-  expect(bash('grep -rniE "daily.*(cap|limit)" src | head -20')?.words).toBe('daily cap limit')
-  expect(bash('cd /p/src && rg "retry policy"')?.words).toBe('retry policy')
-  for (const command of ['grep -rn "RUNS_PER_DAY" .', 'grep -rn deprecated .', 'grep -n "daily cap" src/a.ts', 'grep -rc "daily cap" .', 'npm test && grep -rn "daily cap" .', 'grep -rn "daily cap" . && rm x']) {
-    expect(bash(command)?.words ?? '').toBe('')
-  }
-  expect(sought('Grep', { pattern: 'daily cap', path: 'src/a.ts' }, '/p')?.words).toBe('')
-  expect(bash('grep -rn "daily cap" /other/place')).toEqual({ words: '', isElsewhere: true })
-  expect(bash('ls | grep x')).toBeNull()
-  expect(sought('Grep', { pattern: 'main_model|at_main|would' }, '/p')?.words).toBe('') // code names are grep's
+test('a grep becomes recall arguments, and only a lone search does', () => {
+  expect(asRecall('Grep', { pattern: '-x|y', path: 'src', glob: '*.ts', '-i': true, '-C': 2, output_mode: 'content' }, '/p')).toEqual(['exact', '-i', '-C', '2', '--path=src', '--glob=*.ts', '--', '-x|y'])
+  expect(asRecall('Grep', { pattern: 'x' }, '/p')).toEqual(['exact', '-l', '--', 'x'])
+  expect(asRecall('Grep', { pattern: 'x', multiline: true }, '/p')).toBeNull()
+  expect(asRecall('Bash', { command: 'cd a && rg x' }, '/p')).toEqual(['shell', '--cwd', '/p', '--', 'cd a && rg x'])
+  expect(asRecall('Bash', { command: 'npm test | grep x' }, '/p')).toBeNull()
+  expect(isElsewhere('Bash', { command: 'grep -rn "daily cap" /other/place' }, '/p')).toBe(true)
+  expect(isElsewhere('Bash', { command: 'grep -rn "/api" src' }, '/p')).toBe(false)
 })
 
-test('the first fuzzy grep is answered from the index and the next one runs', async ($, on) => {
+test('a grep that is still sent gets the recall answer, and the same one again runs', async ($, on) => {
   engine(on, LOG)
   let ran = 0
   on('tool.run', async () => { ran++; return { result: 'x' } as never })
   await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
-  const grep = { tool: 'Grep', pattern: 'daily (cap|limit)' } as never
-  const first = await $.tool.call(grep)
-  expect(JSON.stringify(first)).toContain('Answered from the project index')
+  const grep = { tool: 'Grep', pattern: 'RUNS_PER_DAY', output_mode: 'content' } as never
+  expect(JSON.stringify(await $.tool.run(grep))).toContain('in place of grep')
   expect(ran).toBe(0)
-  await $.tool.call(grep)
+  await $.tool.run(grep)
   expect(ran).toBe(1)
-  await $.tool.call({ tool: 'Grep', pattern: 'RUNS_PER_DAY' } as never)
+  await $.tool.run({ tool: 'Bash', command: 'npm test && grep -rn x .' } as never)
   expect(ran).toBe(2)
+})
+
+test('the main chat is not offered Grep, and other agents keep it', async ($, on) => {
+  engine(on, LOG)
+  on('tool.offer', () => ({ isOffered: true }) as never)
+  const offer = (more: object) => $.tool.offer({ tool: 'Grep', provider: { kind: 'engine' }, for: 'list', ...more } as never)
+  expect(await offer({})).toMatchObject({ isOffered: false })
+  expect(await offer({ agentId: 'a1', subagentType: 'Explore' })).toMatchObject({ isOffered: true })
 })

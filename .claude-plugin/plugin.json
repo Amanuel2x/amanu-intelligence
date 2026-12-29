@@ -29,8 +29,8 @@
     },
     "recallFirst": {
       "type": "boolean",
-      "title": "Answer project searches from the index",
-      "description": "The first fuzzy grep after a prompt gets the recall answer. Later ones run as written.",
+      "title": "Search with recall, not grep",
+      "description": "Takes the Grep tool out of the main chat and answers greps of this project with recall. Turn it off to get plain grep back.",
       "default": true
     }
   }

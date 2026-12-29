@@ -29,6 +29,6 @@ To follow links from a file (wikilinks, markdown links and notes that mention it
 python3 "${CLAUDE_PLUGIN_ROOT}/amanu/recall.py" neighbors path/to/file --root .
 ```
 
-Fall back to grep when you need an exact regex or every occurrence, when recall returns no hits, or when the string is not a word or symbol (punctuation, operators, a fragment inside a word). This is a deliberate performance trade-off: the index ranks words and definition lines and does not store full source bodies.
+For an exact regex or every occurrence, pass `exact` to the tool, or run `recall.py exact --root . -- '<regex>'`. It lists every match in the files git does not ignore. Use grep for other folders and ignored files.
 
 The index lives in `.amanu/recall.db`. It builds on first use and refreshes changed files before each query, so there is nothing to maintain.

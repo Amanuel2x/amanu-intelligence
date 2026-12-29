@@ -5,7 +5,7 @@ import type { Elements, ElementTable, EngineInterface, Register } from 'claude-c
 
 import type { Audit, Usage as Habits, Act, Hit, Lookups, Packed, Past, Savings, Scope, Search, Tab } from '../types'
 import { k, usd } from './format'
-import { sought } from './lookup'
+import { asRecall, isElsewhere } from './lookup'
 
 const PANE = 'amanu'
 const PORT = '4747'
@@ -64,7 +64,7 @@ const clip = (text: unknown) => (typeof text === 'string' ? text.replace(/\s+/g,
 /** What a tool call was, from its own input. Only a short label is kept, and only for this session. */
 function describe(tool: string, input: Record<string, unknown>): Pick<Act, 'kind' | 'name' | 'detail'> {
   if (tool === 'Skill') return { kind: 'skill', name: clip(input.skill).replace(/^.*:/, ''), detail: clip(input.args) }
-  if (tool === RECALL) return { kind: 'recall', name: 'recall', detail: clip(Array.isArray(input.questions) ? input.questions[0] : '') }
+  if (tool === RECALL) return { kind: 'recall', name: 'recall', detail: clip(input.exact ?? (Array.isArray(input.questions) ? input.questions[0] : '')) }
   if (tool === 'Grep' || tool === 'Glob') return { kind: 'grep', name: tool.toLowerCase(), detail: clip(input.pattern) }
   if (tool === 'Bash') {
     const command = clip(input.command)
@@ -117,7 +117,8 @@ async function finish($: EngineInterface, id: string, tool: string, agentId: str
     const owner = agentId === undefined ? undefined : (await read($, acts)).find(a => a.id === agentId)
     const model = owner?.model ?? short(await $.session.model())
     const kept = owner && output !== undefined ? output.length / 4 : 0 // four characters a token, as in scripts/bench.py
-    const lines = (output ?? '').split('\n').filter(l => (kind === 'recall' ? /^\S+:\d+ \[/.test(l) : l.trim() !== '')).length
+    const exact = /^(\d+) match(?:es)? in \d+ file/m.exec(output ?? '')
+    const lines = kind === 'recall' && exact ? Number(exact[1]) : (output ?? '').split('\n').filter(l => (kind === 'recall' ? /^\S+:\d+ \[/.test(l) : l.trim() !== '')).length
     const spots = kind === 'recall' ? [...(output ?? '').matchAll(/^(\S+:\d+) \[/gm)].slice(0, 3).map(m => m[1] ?? '') : []
     await update($, acts, list => list.flatMap(a => {
       if (a.id === owner?.id) return [{ ...a, now: '', kept: a.kept + kept, count: a.count + (output === undefined ? 0 : 1) }]
@@ -125,8 +126,7 @@ async function finish($: EngineInterface, id: string, tool: string, agentId: str
       if (output === undefined && a.count === 1) return []
       return [{ ...a, kind: a.kind === 'grep' ? kind : a.kind, name: a.kind === 'grep' && kind === 'recall' ? 'recall' : a.name, model, found: kind === 'recall' || kind === 'grep' ? lines : null, spots, count: a.count - (output === undefined ? 1 : 0), calls: a.calls.filter(c => c !== id) }]
     }))
-    const isElsewhere = kind === 'grep' && sought(tool, input, await $.session.root())?.isElsewhere === true
-    const as = tool === 'Read' ? 'read' : isElsewhere ? 'elsewhere' : kind
+    const as = tool === 'Read' ? 'read' : kind === 'grep' && isElsewhere(tool, input, await $.session.root()) ? 'elsewhere' : kind
     if (output !== undefined) await update($, tally, t => ({ ...t, '#kept': (t['#kept'] ?? 0) + kept, [`#${as}`]: (t[`#${as}`] ?? 0) + 1, [`#${as}Out`]: (t[`#${as}Out`] ?? 0) + output.length / 4 }))
   } catch {
     // the row stays open until the turn ends
@@ -392,14 +392,15 @@ async function serve($: EngineInterface): Promise<void> {
 type Table = ElementTable
 
 /** The moving line. The editor and the phone have no Client, so they go without. */
-/** A figure that rolls to its next value where the surface can animate, and plain text elsewhere. */
+/** A figure that rolls to its next value on the terminal, and plain text elsewhere. */
 function rolling($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], key: string, value: number, unit: 'usd' | 'tokens', color: string) {
   const face = (unit === 'usd' ? usd : k)(value)
-  if (e.surface !== 'terminal' && e.surface !== 'desktop') {
+  // terminal only: on desktop these stopped the pane from scrolling
+  if (e.surface !== 'terminal') {
     const { Text } = $.ui.resolve(e)
     return <Text tabular weight="bold" color={color}>{face}</Text>
   }
-  const { Client } = $.ui.resolve(e) as Pick<Elements['desktop'], 'Client'>
+  const { Client } = $.ui.resolve(e) as Pick<Elements['terminal'], 'Client'>
   return <Client key={`count-${key}`} module="./count.tsx" props={{ value, unit, color }} width={face.length} height={1} />
 }
 
@@ -482,20 +483,25 @@ const FROM_INDEX = 'Answered from the project index'
 export const register: Register = (on, options) => {
   let measuredAt = 0
   let greps = 0 // main-chat searches by grep since recall was last used
-  const asked = new Set<string>() // who has had an index answer since the last prompt, by agent id. After it, grep runs as written.
+  const answered = new Set<string>() // searches recall has answered. Sent again word for word, one runs as written.
+  let python: Promise<boolean> | undefined // without Python there is no recall, so Grep stays
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'amanu-console', description: 'Open the savings pane beside the chat' })
     await $.tool.register({
       name: 'recall',
       title: 'Recall',
-      description: 'Search this project\'s code symbols, notes and past session logs in one local call. Use it before grep, find or an Explore agent for "where is X", "how does X work" and "what did we decide about X". Returns ranked `path:line [kind] heading`, then the numbered source of the top symbols. Answer from that source when it holds the answer. Open a file only for lines it does not show. Use grep for an exact regex or every occurrence.',
+      description: 'The search for this project. It replaces Grep. Pass questions for "where is X", "how does X work" and "what did we decide about X": it returns ranked `path:line [kind] heading` over code symbols, notes and past sessions, then the numbered source of the top symbols. Pass exact for a regex or every occurrence: it returns every match by file and line, with the enclosing symbol. Answer from what it returns, and open a file only for lines it does not show.',
       inputSchema: {
         type: 'object',
         properties: {
           questions: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 4, description: 'The question, then 1 or 2 rewordings with terms the code or docs would use.' },
+          exact: { type: 'string', description: 'A regex to match line by line, in place of questions.' },
+          path: { type: 'string', description: 'With exact, one file or folder to search.' },
+          glob: { type: 'string', description: 'With exact, a file filter such as *.{ts,tsx}.' },
+          ignoreCase: { type: 'boolean', description: 'With exact.' },
+          context: { type: 'integer', description: 'With exact, lines to show around each match.' },
         },
-        required: ['questions'],
       },
       isDeferred: false,
       isReadOnly: true,
@@ -542,7 +548,6 @@ export const register: Register = (on, options) => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    asked.clear()
     const extra: string[] = []
     // only what the person typed, not a notification or another agent's message
     if (!e.isMeta && ['composer', 'bridge', 'sdk', 'unclassified'].includes(e.origin.kind)) {
@@ -557,7 +562,7 @@ export const register: Register = (on, options) => {
         if (texts.length > 0) extra.push(`Sections the user attached, read from disk just now. Work from these and do not reopen the files for them.\n${texts.join('\n')}`)
         await update($, packed, () => NO_PACK)
       } else if (LOOKUP.test(e.text)) {
-        extra.push(`To find where or how something works in this project, call ${RECALL} first. It answers in one call with the source. Use grep for an exact string or every occurrence.`)
+        extra.push(`To find where or how something works in this project, call ${RECALL} first. It answers in one call with the source. For an exact string or every occurrence pass it as exact.`)
       }
     }
 
@@ -589,13 +594,10 @@ export const register: Register = (on, options) => {
         output = ran.text ?? ''
         const { kind } = describe(e.tool, input)
         const isAnswered = output.startsWith(FROM_INDEX)
-        if (kind === 'recall') {
-          greps = 0
-          asked.add(e.agentId ?? '')
-        }
+        if (kind === 'recall') greps = 0
         // Said after the first grep and then every sixth, so it steers without nagging
-        if (kind === 'grep' && !isAnswered && !sought(e.tool, input, await $.session.root())?.isElsewhere && e.agentId === undefined && ran.isError === undefined && ++greps % 6 === 1) {
-          return { ...ran, context: [...(ran.context ?? []), `This project has a search index. For "where is" and "how does" lookups call ${RECALL}, which answers in one call with the source. Keep grep for an exact string or every occurrence.`] }
+        if (kind === 'grep' && !isAnswered && !isElsewhere(e.tool, input, await $.session.root()) && e.agentId === undefined && ran.isError === undefined && ++greps % 6 === 1) {
+          return { ...ran, context: [...(ran.context ?? []), `Search this project with ${RECALL}, not grep. Pass questions for "where is" and "how does", and exact for a regex or every occurrence. It costs fewer tokens.`] }
         }
         if (e.tool === 'SetGoal' && !ran.isError) void update($, goal, () => clip(input.condition))
       }
@@ -606,21 +608,27 @@ export const register: Register = (on, options) => {
     }
   })
 
-  // The first fuzzy search after a prompt gets the index's answer, unless recall already ran. It comes after the
-  // permission check and says what it is. Later searches narrow that answer down, so they run as written.
+  // The main chat searches with recall, so it is not offered Grep. Other agents may have no recall and keep it.
+  on('tool.offer', { tool: 'Grep' }, async ($, e, next) => {
+    if (options.recallFirst === false || e.agentId !== undefined) return next(e)
+    python ??= $.process.run(['python3', '--version']).then(ran => ran.exitCode === 0, () => false)
+    return (await python) ? { isOffered: false } : next(e)
+  })
+
+  // A grep of this project that is still sent gets recall's answer: every match, in fewer tokens. It comes after the
+  // permission check and says what it is. What recall.py cannot answer in full runs as written.
   on('tool.run', async ($, e, next) => {
     const tool: string = e.tool
     if (options.recallFirst === false || (tool !== 'Grep' && tool !== 'Bash')) return next(e)
     const input = e as unknown as Record<string, unknown>
-    const words = sought(tool, input, await $.session.root())?.words ?? ''
-    const who = e.agentId ?? ''
-    if (!words || asked.has(who)) return next(e)
-    asked.add(who)
-    const ran = await $.process.run(['python3', `${$.plugin.root}/amanu/recall.py`, 'query', '--source', '--root', await $.session.root(), '--', words])
-    const found = ran.stdout.trim()
-    if (ran.exitCode !== 0 || !/^\S+:\d+ \[/m.test(found)) return next(e)
-    greps = 0
-    const text = `${FROM_INDEX} by the amanu-intelligence plugin. grep did not run. These are the best matches for "${words}", not every match. If they do not hold the answer, search again and grep runs as written.\n\n${found}`
+    const args = asRecall(tool, input, await $.session.cwd())
+    const same = JSON.stringify(args)
+    if (args === null || answered.has(same)) return next(e)
+    const [way = '', ...rest] = args
+    const ran = await $.process.run(['python3', `${$.plugin.root}/amanu/recall.py`, way, '--root', await $.session.root(), ...rest]).catch(() => null)
+    if (ran === null || ran.exitCode !== 0 || ran.stdout.trim() === '' || ran.isStdoutTruncated) return next(e)
+    answered.add(same)
+    const text = `${FROM_INDEX} by the amanu-intelligence plugin in place of grep. Every match is listed, with text for the first ones. Files git ignores are left out.\n${ran.stdout.trim()}`
     const result = tool === 'Bash'
       ? { stdout: text, stderr: '', interrupted: false }
       : { mode: 'content', numFiles: 0, filenames: [], content: text, numLines: text.split('\n').length }
@@ -630,12 +638,17 @@ export const register: Register = (on, options) => {
 
   // tool.run comes after the permission check, so the person's own rules still decide
   on('tool.run', { tool: 'mcp__amanu-intelligence__recall' }, async ($, e) => {
-    const { questions } = e as unknown as { questions?: unknown }
+    const { questions, ...input } = e as unknown as { questions?: unknown; exact?: unknown; path?: unknown; glob?: unknown; ignoreCase?: unknown; context?: unknown }
+    if (typeof input.exact === 'string' && input.exact !== '') {
+      const args = asRecall('Grep', { pattern: input.exact, output_mode: 'content', path: input.path, glob: input.glob, '-i': input.ignoreCase, '-C': input.context }, '') ?? []
+      const ran = await $.process.run(['python3', `${$.plugin.root}/amanu/recall.py`, args[0] ?? '', '--root', await $.session.root(), ...args.slice(1)])
+      return { result: ran.exitCode === 0 ? ran.stdout.trim() : `Recall could not search that. ${ran.exitCode === 4 ? 'The pattern took too long.' : ran.stderr.trim().slice(-300)} Run grep in Bash for it.` }
+    }
     const asked = Array.isArray(questions) ? questions.filter((q): q is string => typeof q === 'string' && q.trim() !== '').slice(0, 4) : []
-    if (asked.length === 0) return { result: 'Pass at least one question.' }
+    if (asked.length === 0) return { result: 'Pass questions, or exact.' }
     const ran = await $.process.run(['python3', `${$.plugin.root}/amanu/recall.py`, 'query', '--source', '--root', await $.session.root(), '--', ...asked])
 
-    return { result: ran.exitCode === 0 ? ran.stdout.trim() || 'No hits. Try other words, or grep.' : `Recall did not run. Use grep. ${ran.stderr.trim().slice(-300)}` }
+    return { result: ran.exitCode === 0 ? ran.stdout.trim() || 'No hits. Try other words, or pass exact.' : `Recall did not run. Use grep in Bash. ${ran.stderr.trim().slice(-300)}` }
   })
 
   on('turn.complete', async ($, e, next) => {
