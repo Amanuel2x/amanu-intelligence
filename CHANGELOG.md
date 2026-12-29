@@ -9,7 +9,7 @@
 - The project brief names the commands that check your project, and a few working rules.
 - A session starts with fewer tokens. Skill descriptions are one line and 12 more skills are unlisted. All 303 still work by name.
 - The hook that told Claude to run skill-chooser is gone. In tests it added cost and did not help.
-- A shorter README. The detail moved to the guide. The benchmark is in `bench/` with its raw runs.
+- A shorter README. The detail moved to the guide. The benchmark is in `bench/` with its raw runs. On 55 unseen tasks a run cost 22% less than with no plugin. On SWE-bench it tied.
 
 ## 1.7.0
 

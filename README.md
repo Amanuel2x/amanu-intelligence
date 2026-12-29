@@ -54,7 +54,33 @@ You keep prompting the way you do now. The plugin runs on your machine and sends
 
 ## Benchmarks
 
-@@BENCH@@
+The same tasks went to Claude Code on Haiku with each plugin and with none. Two sets, run on 28 December 2026.
+
+**55 unseen tasks in Python's standard library, twice each.** Fix a planted bug, build a missing function, or find where something is done. This version was frozen before the run.
+
+| | Solved | Cost per solved task | Average time |
+|---|---|---|---|
+| **Amanu 1.8.0** | **105 of 110** | **$0.0071** | **21s** |
+| No plugin | 103 of 110 | $0.0094 | 28s |
+| Ponytail 4.8.3 | 101 of 110 | $0.0099 | 27s |
+| Amanu 1.7.0 | 101 of 110 | $0.0106 | 27s |
+| ECC 2.2.1 | 104 of 110 | $0.0172 | 38s |
+
+Each run cost 22% less than with no plugin, and that gap is larger than the noise. The number solved is a tie with every version except 1.7.0.
+
+**50 real GitHub issues from SWE-bench Verified, once each.** Django and SymPy only. I stopped this run early, before all 115 tasks were done.
+
+| | Solved | Cost per solved task |
+|---|---|---|
+| Ponytail 4.8.3 | 43 of 50 | $0.0129 |
+| **Amanu 1.8.0** | **40 of 50** | **$0.0141** |
+| No plugin | 41 of 50 | $0.0153 |
+| Amanu 1.7.0 | 41 of 50 | $0.0172 |
+| ECC 2.2.1 | 41 of 50 | $0.0291 |
+
+Here it ties with ponytail and with no plugin. The gaps are too small to call. It does cost less than 1.7.0 and ECC.
+
+I built the first set and the plugin, so treat it as my own test. The SWE-bench part is not an official score. The scripts and every run are in [bench/](bench/README.md).
 
 ## The bar and the pane
 
