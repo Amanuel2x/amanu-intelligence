@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- The launch film has a new voiceover, made with OmniVoice through the VoiceStudio app. The picture and effects are the same.
+- `video/vo.sh` calls the VoiceStudio runtime, so re-rendering the voice needs that app installed.
+
 ## 1.0.0
 
 - `audit` now counts prompts from session transcripts as well as `history.jsonl`, so desktop app sessions show up. A prompt found in both counts once. It honours `CLAUDE_CONFIG_DIR`.
