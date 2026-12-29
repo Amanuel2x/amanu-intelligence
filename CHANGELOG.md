@@ -7,6 +7,10 @@
 - All, Code, Notes and Sessions narrow the search. `recall.py query --kind` does the same in the terminal.
 - Arrow keys move through the suggestions, Enter picks one and Escape closes them.
 - A search or job that repeats takes one row in the lists on the Live tab.
+- The bar, Live and Savings show this session in dollars after every reply, next to what handing work off saved in it. The 30 day figure stays below.
+- Live and Savings show how many times Claude used recall and grep, and the tokens each one returned.
+- Lookup questions tell Claude to use recall first, and a first grep reminds it once.
+- Add to prompt sends the whole function or note section with your next prompt. The box keeps the short name. Delete the name and the section stays home.
 
 ## 1.5.1
 

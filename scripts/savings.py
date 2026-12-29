@@ -148,6 +148,7 @@ def measure(folders, days=30, recent=0):
         "saved_pct_of_total": 100 * saved / baseline if baseline else 0,
         "saved_by_this_plugins_agents_usd": sum(v["would"] - v["paid"] for v in ours),
         "by_agent": {k: dict(v) for k, v in by_agent.items()}, "by_route": {k: dict(v) for k, v in by_pair.items()},
+        "prices": {**PRICES, "haiku-5-5 long": LONG_HAIKU},
         "unpriced_replies": dict(unpriced), "jobs": len(of("job")), "searches": len(of("search")),
         "recent": {kind: [{"at": int(w.timestamp() * 1000), "name": n, "detail": d} for w, _, n, d in of(kind)[:recent]]
                    for kind in ("job", "search")},

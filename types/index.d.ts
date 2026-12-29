@@ -25,6 +25,8 @@ export type Act = {
   kept: number
   /** Hits from recall, or lines from a grep. */
   found: number | null
+  /** The first places recall pointed to. */
+  spots: string[]
   /** Calls still running, by id. An agent uses `seconds` instead. */
   calls: string[]
   /** What an agent is doing right now. */
@@ -33,6 +35,8 @@ export type Act = {
   seconds: number | null
 }
 export type Scope = '' | 'code' | 'note' | 'session'
+/** A section picked in the pane, by its `path:line`, with the text Claude will get. */
+export type Packed = { spot: string; text: string }
 export type Search = { text: string; status: 'idle' | 'busy' | 'done' | 'failed'; hits: Hit[] }
 
 declare module 'claude-code' {
@@ -49,6 +53,10 @@ declare module 'claude-code' {
       acts: Shaped<Act[]>
       tally: Shaped<Record<string, number>>
       openAct: string
+      /** Sections waiting to go out with the next prompt. */
+      packed: Shaped<Packed[]>
+      /** This session in dollars at list price, after every reply. `would` is subagent work priced at the main model. */
+      live: Shaped<{ cost: number; paid: number; would: number; replies: number }>
       past: Shaped<{ job: Past[]; search: Past[] }>
       only: '' | 'job' | 'search'
       context: Shaped<{ tokens: number; window: number }>

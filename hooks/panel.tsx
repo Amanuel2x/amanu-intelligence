@@ -3,7 +3,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Elements, ElementTable, EngineInterface, Register } from 'claude-code'
 
-import type { Act, Hit, Past, Savings, Scope, Search, Tab } from '../types'
+import type { Act, Hit, Packed, Past, Savings, Scope, Search, Tab } from '../types'
 
 const PANE = 'amanu'
 const PORT = '4747'
@@ -35,7 +35,7 @@ const recents = atom({ plugin: 'amanu-intelligence', key: 'recents' } as const, 
 const tab = atom({ plugin: 'amanu-intelligence', key: 'tab' } as const, 'live' as Tab)
 const NO_ACTS: Act[] = []
 const NO_TALLY: Record<string, number> = {}
-const acts = atom({ plugin: 'amanu-intelligence', key: 'acts' } as const, NO_ACTS, { shape: 'acts-3' })
+const acts = atom({ plugin: 'amanu-intelligence', key: 'acts' } as const, NO_ACTS, { shape: 'acts-4' })
 const tally = atom({ plugin: 'amanu-intelligence', key: 'tally' } as const, NO_TALLY, { shape: 'tally-1' })
 const openAct = atom({ plugin: 'amanu-intelligence', key: 'openAct' } as const, '')
 const NO_CONTEXT = { tokens: 0, window: 0 }
@@ -43,6 +43,10 @@ const context = atom({ plugin: 'amanu-intelligence', key: 'context' } as const, 
 const NO_PAST: { job: Past[]; search: Past[] } = { job: [], search: [] }
 const past = atom({ plugin: 'amanu-intelligence', key: 'past' } as const, NO_PAST, { shape: 'past-1' })
 const only = atom({ plugin: 'amanu-intelligence', key: 'only' } as const, '' as '' | 'job' | 'search')
+const NO_PACK: Packed[] = []
+const packed = atom({ plugin: 'amanu-intelligence', key: 'packed' } as const, NO_PACK, { shape: 'packed-1' })
+const NO_LIVE = { cost: 0, paid: 0, would: 0, replies: 0 }
+const live = atom({ plugin: 'amanu-intelligence', key: 'live' } as const, NO_LIVE, { shape: 'live-1' })
 const goal = atom({ plugin: 'amanu-intelligence', key: 'goal' } as const, '')
 const isWorking = atom({ plugin: 'amanu-intelligence', key: 'isWorking' } as const, false)
 const isHidden = atom({ plugin: 'amanu-intelligence', key: 'isHidden' } as const, false)
@@ -97,7 +101,7 @@ async function begin($: EngineInterface, id: string, tool: string, agentId: stri
       if (last && what.kind === 'tool' && last.kind === 'tool' && last.name === what.name) {
         return [...list.slice(0, -1), { ...last, detail: what.detail, count: last.count + 1, calls: [...last.calls, id] }]
       }
-      return [...list, { id, ...what, model: '', count: 1, kept: 0, found: null, calls: [id], now: '', at, seconds: 0 }].slice(-60)
+      return [...list, { id, ...what, model: '', count: 1, kept: 0, found: null, spots: [], calls: [id], now: '', at, seconds: 0 }].slice(-60)
     })
   } catch {
     // the live view misses a row
@@ -112,15 +116,51 @@ async function finish($: EngineInterface, id: string, tool: string, agentId: str
     const model = owner?.model ?? short(await $.session.model())
     const kept = owner && output !== undefined ? output.length / 4 : 0 // four characters a token, as in scripts/bench.py
     const lines = (output ?? '').split('\n').filter(l => (kind === 'recall' ? /^\S+:\d+ \[/.test(l) : l.trim() !== '')).length
+    const spots = kind === 'recall' ? [...(output ?? '').matchAll(/^(\S+:\d+) \[/gm)].slice(0, 3).map(m => m[1] ?? '') : []
     await update($, acts, list => list.flatMap(a => {
       if (a.id === owner?.id) return [{ ...a, now: '', kept: a.kept + kept, count: a.count + (output === undefined ? 0 : 1) }]
       if (!a.calls.includes(id)) return [a]
       if (output === undefined && a.count === 1) return []
-      return [{ ...a, model, found: kind === 'recall' || kind === 'grep' ? lines : null, count: a.count - (output === undefined ? 1 : 0), calls: a.calls.filter(c => c !== id) }]
+      return [{ ...a, model, found: kind === 'recall' || kind === 'grep' ? lines : null, spots, count: a.count - (output === undefined ? 1 : 0), calls: a.calls.filter(c => c !== id) }]
     }))
-    if (output !== undefined) await update($, tally, t => ({ ...t, '#kept': (t['#kept'] ?? 0) + kept, [`#${kind}`]: (t[`#${kind}`] ?? 0) + 1 }))
+    if (output !== undefined) await update($, tally, t => ({ ...t, '#kept': (t['#kept'] ?? 0) + kept, [`#${kind}`]: (t[`#${kind}`] ?? 0) + 1, [`#${kind}Out`]: (t[`#${kind}Out`] ?? 0) + output.length / 4 }))
   } catch {
     // the row stays open until the turn ends
+  }
+}
+
+type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number; ephemeral_1h_input_tokens?: number }
+
+// Input, cache read and output per million tokens, from scripts/savings.py so there is one price list
+let prices: Record<string, [number, number, number]> = {}
+let mainModel = ''
+
+/** One reply in dollars at list price, or null for a model with no price. The same sum as cost() in savings.py. */
+function price(model: string, u: Usage): number | null {
+  const isLong = model === 'haiku-5-5' && u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens > 100_000
+  const row = prices[isLong ? 'haiku-5-5 long' : model]
+  if (!row) return null
+  const hour = Math.min(u.ephemeral_1h_input_tokens ?? 0, u.cache_creation_input_tokens)
+  return (u.input_tokens * row[0] + u.cache_read_input_tokens * row[1] + (u.cache_creation_input_tokens - hour) * row[0] * 1.25 + hour * row[0] * 2 + u.output_tokens * row[2]) / 1e6
+}
+
+/** Moves this session's figures after a reply, so they change while Claude works. */
+async function tick($: EngineInterface, agentId: string | undefined, usage: (Usage & { model: string }) | null) {
+  try {
+    if (agentId === undefined && usage) mainModel = short(usage.model)
+    const now = await $.session.usage()
+    if (agentId === undefined) await update($, context, () => ({ tokens: now.context.tokens ?? 0, window: now.context.window }))
+    const main = mainModel || short(await $.session.model())
+    const paid = agentId !== undefined && usage ? price(short(usage.model), usage) : null
+    const would = paid !== null && usage ? price(main, usage) : null
+    await update($, live, l => ({
+      cost: now.cost?.usd ?? l.cost,
+      paid: l.paid + (would === null ? 0 : paid ?? 0),
+      would: l.would + (would ?? 0),
+      replies: l.replies + (would === null ? 0 : 1),
+    }))
+  } catch {
+    // the figures wait for the next reply
   }
 }
 
@@ -130,6 +170,7 @@ async function measure($: EngineInterface): Promise<void> {
     const ran = await $.process.run(['python3', `${$.plugin.root}/scripts/savings.py`, '--json', '--recent', '20', '--project', root])
     if (ran.exitCode !== 0) return
     const d = JSON.parse(ran.stdout)
+    prices = d.prices ?? {}
     const next: Savings = {
       saved: d.saved_usd,
       pctOfSubagents: d.saved_pct_of_subagents,
@@ -197,6 +238,28 @@ function suggest(text: string, kind: Scope, mine: string[]): Suggestion[] {
     .filter(t => !seen.has(t.path + t.heading) && seen.add(t.path + t.heading))
 
   return [...own, ...found.map(t => ({ text: t.heading, kind: t.kind, path: t.path, line: t.line }))].slice(0, 8)
+}
+
+/** The whole section or symbol at each `path:line`, as it is on disk now. */
+async function sections($: EngineInterface, spots: string[]): Promise<Packed[]> {
+  try {
+    const root = await $.session.root()
+    const ran = await $.process.run(['python3', `${$.plugin.root}/amanu/recall.py`, 'blocks', '--root', root, '--', ...spots])
+    return ran.exitCode === 0 ? (JSON.parse(ran.stdout) as Packed[]) : []
+  } catch {
+    return []
+  }
+}
+
+/** Puts a short name in the prompt box. The section it names goes to Claude with the prompt. */
+async function pack($: EngineInterface, spot: string): Promise<void> {
+  if ((await read($, packed)).some(p => p.spot === spot)) {
+    await update($, packed, list => list.filter(p => p.spot !== spot))
+    return
+  }
+  const found = await sections($, [spot])
+  if (found.length > 0) await update($, packed, list => [...list.filter(p => p.spot !== spot), ...found])
+  await $.prompt.fill({ text: `${spot} `, mode: 'append' })
 }
 
 async function keep($: EngineInterface, list: string[]): Promise<void> {
@@ -304,8 +367,12 @@ function parts(Box: Table['Box'], Button: Table['Button'], Text: Table['Text'], 
   }
 }
 
+// Prompts that ask for something in the project to be found
+const LOOKUP = /\b(where|which (file|function|part)|how (does|do|is|are)|find|look (for|up|at|into)|search|locate|what (does|handles|calls))\b/i
+
 export const register: Register = (on, options) => {
   let measuredAt = 0
+  let greps = 0 // main-chat searches by grep since recall was last used
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'amanu-console', description: 'Open the savings pane beside the chat' })
@@ -354,7 +421,7 @@ export const register: Register = (on, options) => {
     if (started.deny === undefined && started.agentId !== undefined) {
       const act: Act = {
         id: started.agentId, kind: 'agent', name: e.subagentType.replace(/^.*:/, ''), detail: clip(e.description),
-        model: short(started.model), count: 0, kept: 0, found: null, calls: [], now: '', at: await $.clock.now(), seconds: null,
+        model: short(started.model), count: 0, kept: 0, found: null, spots: [], calls: [], now: '', at: await $.clock.now(), seconds: null,
       }
       // a resumed agent keeps its one row
       await update($, acts, list => [...list.filter(a => a.id !== act.id), act].slice(-60))
@@ -364,14 +431,34 @@ export const register: Register = (on, options) => {
     return started
   })
 
-  on('prompt.submit', ($, e, next) => {
+  on('prompt.submit', async ($, e, next) => {
+    const extra: string[] = []
     // only what the person typed, not a notification or another agent's message
     if (!e.isMeta && ['composer', 'bridge', 'sdk', 'unclassified'].includes(e.origin.kind)) {
-      const asked = asGoal(e.text)
+      const picked = await read($, packed)
+      const asked = asGoal(picked.reduce((text, p) => text.replace(p.spot, ''), e.text).trim())
       if (asked !== null) void update($, goal, () => asked)
+      if (picked.length > 0) {
+        // a name taken back out of the box takes its section with it
+        const named = picked.filter(p => e.text.includes(p.spot))
+        const now = named.length > 0 ? await sections($, named.map(p => p.spot)) : []
+        const texts = named.map(p => (now.find(n => n.spot === p.spot) ?? p).text)
+        if (texts.length > 0) extra.push(`Sections the user attached, read from disk just now. Work from these and do not reopen the files for them.\n${texts.join('\n')}`)
+        await update($, packed, () => NO_PACK)
+      } else if (LOOKUP.test(e.text)) {
+        extra.push(`To find where or how something works in this project, call ${RECALL} first. It answers in one call with the source. Use grep for an exact string or every occurrence.`)
+      }
     }
 
-    return next(e)
+    return next(extra.length > 0 ? { ...e, context: [...(e.context ?? []), ...extra] } : e)
+  })
+
+  // Passes the reply through untouched and counts it once it is complete
+  on('turn.step', async function* ($, e, next) {
+    const done = yield* next(e)
+    void tick($, e.agentId, done.usage)
+
+    return done
   })
 
   on('turn.start', ($, e, next) => {
@@ -389,6 +476,12 @@ export const register: Register = (on, options) => {
       const ran = await next(e)
       if (ran.deny === undefined) {
         output = ran.text ?? ''
+        const { kind } = describe(e.tool, input)
+        if (kind === 'recall') greps = 0
+        // Said after the first grep and then every sixth, so it steers without nagging
+        if (kind === 'grep' && e.agentId === undefined && ran.isError === undefined && ++greps % 6 === 1) {
+          return { ...ran, context: [...(ran.context ?? []), `This project has a search index. For "where is" and "how does" lookups call ${RECALL}, which answers in one call with the source. Keep grep for an exact string or every occurrence.`] }
+        }
         if (e.tool === 'SetGoal' && !ran.isError) void update($, goal, () => clip(input.condition))
       }
 
@@ -416,8 +509,7 @@ export const register: Register = (on, options) => {
       await update($, tally, t => ({ ...t, '#kept': (t['#kept'] ?? 0) - report }))
     } else {
       await update($, isWorking, () => false)
-      const { context: c } = await $.session.usage()
-      await update($, context, () => ({ tokens: c.tokens ?? 0, window: c.window }))
+      await tick($, undefined, null)
     }
     if (e.agentId === undefined && now - measuredAt > REFRESH_MS) {
       measuredAt = now
@@ -445,6 +537,8 @@ export const register: Register = (on, options) => {
     const lead = (await read($, acts)).filter(isRunning).at(-1)
     const kept = (await read($, tally))['#kept'] ?? 0
     const aim = await read($, goal)
+    const here = await read($, live)
+    const gained = here.would - here.paid
 
     return (
       <Box
@@ -454,9 +548,10 @@ export const register: Register = (on, options) => {
         <Box alignItems="center" gap={2} flexShrink={1} paddingX={1}>
           {pulse($, e, 8, (await read($, isWorking)) || lead !== undefined)}
           <Box flexShrink={0}>
-            <Text color={has && s.saved < 0 ? C.danger : C.amber} weight="bold">
-              {has ? headline(s) : kept >= 500 ? `${k(kept)} tokens saved` : s === null ? 'Adding up savings' : '$0.00 saved'}
-              {has && <Text color={C.faint} weight="regular"> {s.days}d est.</Text>}
+            <Text color={gained < 0.005 && has && s.saved < 0 ? C.danger : C.amber} weight="bold">
+              {gained >= 0.005 ? `${usd(gained)} saved now` : has ? headline(s) : kept >= 500 ? `${k(kept)} tokens saved` : s === null ? 'Adding up savings' : '$0.00 saved'}
+              {gained < 0.005 && has && <Text color={C.faint} weight="regular"> {s.days}d est.</Text>}
+              {here.cost > 0 && <Text color={C.muted} weight="regular">  {usd(here.cost)} spent</Text>}
             </Text>
           </Box>
           {lead ? (
@@ -514,7 +609,50 @@ export const register: Register = (on, options) => {
     )
 
     const most = Math.max(0.01, ...(s?.routes ?? []).map(r => Math.abs(r.saved)))
-    const savingsView = () => has ? (
+    const here = await read($, live)
+    const room = await read($, context)
+    const gained = here.would - here.paid
+    const looked = await read($, tally)
+
+    /** What a lookup costs each way, from the calls Claude made in this session. */
+    const searching = () => {
+      const ways = [
+        { name: 'Recall', count: looked['#recall'] ?? 0, out: looked['#recallOut'] ?? 0, color: C.amber },
+        { name: 'Grep', count: looked['#grep'] ?? 0, out: looked['#grepOut'] ?? 0, color: C.faint },
+      ]
+      const total = ways.reduce((sum, w) => sum + w.count, 0)
+      return total > 0 && (
+        <Box flexDirection="column" width="100%">
+          {Rule()}
+          <Box flexDirection="column" gap={isTerminal ? 0 : 0.4} {...inset}>
+            <Text color={C.muted}>How Claude is searching</Text>
+            {ways.map(w => (
+              <Box key={`way-${w.name}`} gap={1} alignItems="center" width="100%">
+                <Box width={7} flexShrink={0}><Text color={C.text}>{w.name}</Text></Box>
+                <Box flexGrow={1} flexShrink={1}>{Meter(w.count, total, 12, w.color)}</Box>
+                <Box flexShrink={0} justifyContent="flex-end"><Text tabular color={w.color}>{w.count === 0 ? 'none yet' : `${w.count}, ${k(w.out / w.count)} tokens each`}</Text></Box>
+              </Box>
+            ))}
+          </Box>
+        </Box>
+      )
+    }
+    const sessionView = () => (
+      <Box flexDirection="column">
+        {title(`${usd(here.cost)} this session.`, gained >= 0.005
+          ? `Handing work off saved ${usd(gained)}. It would be ${usd(here.cost + gained)} on your main model alone.`
+          : here.replies > 0 && gained <= -0.005 ? `Subagents cost ${usd(-gained)} more than your main model would have.` : 'At list prices. Savings show here once Claude hands work off.', C.amber)}
+        {Rule()}
+        <Box {...grid}>
+          {cell('Saved now', usd(gained), Meter(Math.max(0, gained), Math.max(0.01, here.cost + gained), 8, C.amber), gained < 0 ? C.danger : C.amber)}
+          {cell('Kept out', k(Math.max(0, looked['#kept'] ?? 0)), Meter(Math.max(0, looked['#kept'] ?? 0), Math.max(1, (looked['#kept'] ?? 0) + (room.tokens || 0)), 8, C.steel), C.steel)}
+        </Box>
+        {searching()}
+        {Rule()}
+        {monthView()}
+      </Box>
+    )
+    const monthView = () => has ? (
       <Box flexDirection="column">
         {title(`${headline(s)}.`, `By sending work to cheaper models. Last ${s.days} days.`, s.saved < 0 ? C.danger : C.amber)}
         {Rule()}
@@ -556,7 +694,6 @@ export const register: Register = (on, options) => {
     const opened = await read($, openAct)
     const aim = await read($, goal)
     const kept = counts['#kept'] ?? 0
-    const room = await read($, context)
     const full = room.window > 0 ? (100 * room.tokens) / room.window : 0
     const without = room.window > 0 ? (100 * (room.tokens + kept)) / room.window : 0
     const COLOR = { agent: C.amber, recall: C.amber, skill: C.steel, grep: C.faint, tool: C.faint } as const
@@ -578,6 +715,9 @@ export const register: Register = (on, options) => {
               <Box flexShrink={0}><Text color={isLive || a.kept >= 100 ? C.amber : C.faint} tabular>{tail}</Text></Box>
             </Box>
           </Button>
+          {a.spots.length > 0 && !isOpen && (
+            <Box paddingX={3} width="100%"><Text size="caption" wrap="end" color={C.steel}>{a.spots.join('  ')}</Text></Box>
+          )}
           {isOpen && (
             <Box flexDirection="column" gap={isTerminal ? 0 : 0.4} {...inset} backgroundColor={C.surface}>
               {a.detail !== '' && <Text color={C.text}>{a.detail}</Text>}
@@ -669,7 +809,9 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column">
         {kept >= 500
           ? title(`${k(kept)} tokens kept out.`, 'Subagents read them, so this chat keeps its room for your work.', C.amber)
-          : has
+          : here.cost > 0
+            ? title(`${usd(here.cost)} this session.`, gained >= 0.005 ? `Handing work off saved ${usd(gained)} so far.` : 'Updates after every reply, at list prices.', C.amber)
+            : has
             ? title(`${headline(s)}.`, `By sending work to cheaper models. Last ${s.days} days, estimated.`, s.saved < 0 ? C.danger : C.amber)
             : title('Ready.', 'Hand Claude a task and the gains show up here.')}
         {kept >= 500 && room.tokens > 0 && (
@@ -687,6 +829,7 @@ export const register: Register = (on, options) => {
           {tile('job', 'Jobs handed off', counts['#agent'] ?? 0, s?.jobs ?? 0, C.amber)}
           {tile('search', 'Recall searches', counts['#recall'] ?? 0, s?.searches ?? 0, C.steel)}
         </Box>
+        {shown === '' && searching()}
         {shown !== '' ? history(shown) : list.length === 0 ? (
           <Box flexDirection="column">
             {Rule()}
@@ -698,7 +841,10 @@ export const register: Register = (on, options) => {
       </Box>
     )
 
+    const waiting = await read($, packed)
     const hit = (one: Hit) => {
+      const spot = `${one.path}:${one.line}`
+      const held = waiting.find(p => p.spot === spot)
       const color = KINDS.find(k => k.kind === one.kind)?.color ?? C.text
       return (
         <Box key={`${one.path}:${one.line}`} flexDirection="column" width="100%">
@@ -713,7 +859,7 @@ export const register: Register = (on, options) => {
             <Text weight="semibold" wrap="truncate-end" color={C.text}>{one.heading || one.path}</Text>
             {one.snippet !== '' && <Text size="caption" color={C.muted} maxLines={2}>{one.snippet}</Text>}
             <Box>
-              {Chip(`use-${one.path}:${one.line}`, 'Add to prompt', async () => { await $.prompt.fill({ text: `${one.path}:${one.line} `, mode: 'append' }) })}
+              {Chip(`use-${one.path}:${one.line}`, held ? `Added, ${k(held.text.length / 4)} tokens` : 'Add to prompt', () => pack($, spot), held !== undefined)}
             </Box>
           </Box>
         </Box>
@@ -836,7 +982,7 @@ export const register: Register = (on, options) => {
           <Text color={aim ? C.text : C.muted} maxLines={2}>{aim || 'Set by your next prompt.'}</Text>
         </Box>
         {Rule()}
-        {now === 'live' ? liveView() : now === 'savings' ? savingsView() : recallView()}
+        {now === 'live' ? liveView() : now === 'savings' ? sessionView() : recallView()}
         {Rule()}
         <Box width="100%" backgroundColor={C.surface}>
           {Chip('console', serving ? `Running on port ${PORT}` : 'Open full console', () => { void serve($) })}

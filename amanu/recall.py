@@ -384,6 +384,57 @@ def source(hits: list[dict], root=".", files: int = 3, lines: int = 24) -> str:
     return "\n".join(out)
 
 
+def _end(text: list[str], start: int, is_note: bool) -> int:
+    """The index after the last line of the section or symbol that begins at `start`."""
+    if is_note:
+        level = len(text[start]) - len(text[start].lstrip("#"))
+        fenced = False
+        for i in range(start + 1, len(text)):
+            if text[i].lstrip().startswith("```"):
+                fenced = not fenced
+            depth = len(text[i]) - len(text[i].lstrip("#"))
+            if level and not fenced and 0 < depth <= level and text[i][depth:depth + 1] == " ":
+                return i
+        return len(text)
+    indent = len(text[start]) - len(text[start].lstrip())
+    for i in range(start + 1, len(text)):
+        line = text[i].strip()
+        if not line or len(text[i]) - len(text[i].lstrip()) > indent:
+            continue
+        if line[0] not in "})]":
+            return i
+        if line[-1] not in "{(:[":
+            return i + 1
+    return len(text)
+
+
+def blocks(spots: list[str], root=".", lines: int = 150) -> list[dict]:
+    """The whole section or symbol at each `path:line`, read from disk now. Only places the index knows."""
+    index(root)
+    out = []
+    with closing(_connect(root)) as con:
+        for spot in spots:
+            path, _, at = spot.rpartition(":")
+            row = con.execute("SELECT kind, heading FROM chunks WHERE path = ? AND line = ? ORDER BY heading = path", (path, int(at) if at.isdigit() else 0)).fetchone()
+            if not row:
+                continue
+            try:
+                text = (Path(root) / path).read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            start = int(at) - 1
+            if start >= len(text):
+                continue
+            end = len(text) if row[1] == path else _end(text, start, row[0] != "code")
+            body = text[start:min(end, start + lines)]
+            while body and not body[-1].strip():
+                body.pop()
+            last = start + len(body)
+            head = f"--- {path}:{start + 1}-{last}" + (f" (cut, it runs to line {end})" if end > start + lines else "")
+            out.append({"spot": spot, "text": "\n".join([head] + [f"{start + 1 + i}\t{l[:400]}" for i, l in enumerate(body)])})
+    return out
+
+
 def _self_check() -> None:
     import tempfile
     os.environ.pop("AMANU_EMBED_URL", None)
@@ -443,6 +494,14 @@ def _self_check() -> None:
             assert all(line in render(hits, 10**6).splitlines() for line in out.splitlines()), "cut mid-line"
         assert render(hits, 1200), "something fits the default budget"
         assert stats(root)["chunks"]["code"] == 2
+
+        put("src/two.js", "export function one(\n  a,\n) {\n  if (a) {\n    return 1\n  }\n}\n\nexport function two() {\n  return 2\n}\n")
+        [one] = blocks(["src/two.js:1"], root)
+        assert one["text"].startswith("--- src/two.js:1-7\n1\texport function one(") and "two" not in one["text"][20:], one
+        put("docs/cap.md", "# Cap\n\n## Daily\nTwo a day.\n\n## Weekly\nTen.\n")
+        assert blocks(["docs/cap.md:3"], root)[0]["text"] == "--- docs/cap.md:3-4\n3\t## Daily\n4\tTwo a day."
+        assert blocks(["../secret:1", "src/two.js:999", "junk"], root) == [], "only places the index knows"
+        assert "cut, it runs to line 7" in blocks(["src/two.js:1"], root, lines=3)[0]["text"]
         put(".amanu/digest/2026-01.md", "# January\nWe adopted feature flags.\n")
         digest = query("feature flags", root=root)[0]
         assert (digest["path"], digest["kind"]) == (".amanu/digest/2026-01.md", "note"), digest
@@ -486,7 +545,9 @@ def main(argv: list[str] | None = None) -> int:
     qp.add_argument("--source", action="store_true", help="add the source of the top symbols")
     nb = sub.add_parser("neighbors")
     nb.add_argument("path")
-    for p in (qp, nb, sub.add_parser("stats"), sub.add_parser("titles")):
+    bp = sub.add_parser("blocks")
+    bp.add_argument("spots", nargs="+", help="path:line, as query prints it")
+    for p in (qp, nb, bp, sub.add_parser("stats"), sub.add_parser("titles")):
         p.add_argument("--root", default=".")
     args = ap.parse_args(argv)
 
@@ -500,6 +561,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(source(hits, args.root))
         return 0
     fn = {"index": lambda: index(args.root), "stats": lambda: stats(args.root), "titles": lambda: titles(args.root),
+          "blocks": lambda: blocks(args.spots, args.root),
           "neighbors": lambda: neighbors(args.path, args.root)}[args.cmd]
     print(json.dumps(fn(), ensure_ascii=False))
     return 0

@@ -49,20 +49,25 @@ function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = [], hel
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('clock.now', () => ({ value: 1 }))
   on('session.model', () => ({ value: 'claude-opus-5-6' }))
-  on('session.usage', () => ({ value: { startedAt: 0, rateLimits: [], context: { tokens: 60_000, window: 200_000, percent: 30 } } }))
+  on('session.usage', () => ({ value: { startedAt: 0, rateLimits: [], context: { tokens: 60_000, window: 200_000, percent: 30 }, cost: { usd: 5 } } }))
   on('tool.register', (_, e) => ({ value: { tool: `mcp__amanu-intelligence__${e.name}` } }) as never)
   const kept = new Map<string, unknown>()
   on('store.get', (_, e) => ({ value: kept.get(e.key) ?? last }) as never)
   on('store.set', (_, e) => { kept.set(e.key, e.value); return { value: undefined } as never })
-  on('prompt.submit', (_, e) => ({ text: e.text }) as never)
+  on('prompt.submit', (_, e) => ({ text: e.text, context: e.context }) as never)
+  on('prompt.fill', (_, e) => ({ isFilled: true, text: e.text, cursor: 0 }) as never)
   on('turn.start', () => ({}) as never)
+  on('turn.step', async function* (_, e) {
+    const usage = { input_tokens: 1e6, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, model: e.model }
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage } as never
+  })
   on('tool.call', async (_, e) => { if (/slow/.test(JSON.stringify(e))) await held; return (/refuse/.test(JSON.stringify(e)) ? { deny: 'no' } : { result: {}, text: 'x'.repeat(80_000) }) })
   on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: 'a1' }))
   on('turn.complete', () => ({ text: '' }))
   on('session.root', () => ({ value: '/project' }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
-    const out = e.argv.some(a => a.endsWith('savings.py')) ? log : e.argv.includes('titles') ? TITLES : HITS
+    const out = e.argv.some(a => a.endsWith('savings.py')) ? log : e.argv.includes('titles') ? TITLES : e.argv.includes('blocks') ? [{ spot: 'amanu/recall.py:198', text: '--- amanu/recall.py:198-200\n198\tdef rrf(' }] : HITS
     return { value: { exitCode: out === null ? 1 : 0, stdout: JSON.stringify(out), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('ui.render', ($, e) => {
@@ -253,4 +258,55 @@ test('typing offers names with their category, and scopes narrow them', async ($
   await again.press({ key: 'clear' })
   expect(Boolean(await again.find({ type: 'Text', text: /^Recent$/ }))).toBe(false)
   await again.unmount()
+})
+
+test('every reply moves this session, priced at both models', async ($, on) => {
+  engine(on, { ...LOG, prices: { 'opus-5-6': [4, 0.2, 20], 'haiku-5-5 long': [0.5, 0.05, 2.5] } })
+  await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
+  const site = { ...PANE, surface: 'desktop' } as const
+  expect(await shows($, site, /\$50\.00 saved/)).toBe(true)
+  const step = async (model: string, agentId?: string) => {
+    const stream = $.turn.step({ turnId: 't', index: 0, model, messageCount: 1, ...(agentId ? { agentId } : {}) } as never)
+    for await (const _ of stream as never as AsyncIterable<unknown>) { /* drained */ }
+  }
+  await step('claude-opus-5-6')
+  expect(await shows($, site, /^\$5\.00 this session/, 'tab-savings')).toBe(true)
+  await step('claude-haiku-5-5', 'a1')
+  // a million tokens in is $4.00 on Opus and $0.50 on Haiku past 100,000
+  expect(await shows($, site, /^\$3\.50$/)).toBe(true)
+  expect(await shows($, { ...BAND, surface: 'desktop' }, /\$3\.50 saved now/)).toBe(true)
+})
+
+test('a grep points Claude at recall, once', async ($, on) => {
+  engine(on, LOG)
+  const grep = async () => ((await $.tool.call({ tool: 'Bash', command: 'grep -rn cap src' })) as { context?: string[] }).context?.length ?? 0
+  expect([await grep(), await grep(), await grep()]).toEqual([1, 0, 0])
+  await $.tool.call({ tool: 'mcp__amanu-intelligence__recall', questions: ['where is the cap'] } as never)
+  expect([await grep(), await grep()]).toEqual([1, 0])
+  expect(await shows($, { ...PANE, surface: 'desktop' }, /How Claude is searching/)).toBe(true)
+})
+
+test('an added section goes out with the prompt that names it, once', async ($, on) => {
+  engine(on, LOG)
+  await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
+  const say = async (text: string) => ((await $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } } as never)) as { context?: string[] }).context ?? []
+  const add = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    await ui.press({ key: 'tab-recall' })
+    await ui.input({ key: 'recall', text: 'rank fusion', kind: 'submit' })
+    await ui.unmount()
+    await shows($, { ...PANE, surface: 'desktop' }, /recall\.py:198/)
+    const again = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    await again.press({ key: 'use-amanu/recall.py:198' })
+    await again.unmount()
+  }
+  await add()
+  expect(await shows($, { ...PANE, surface: 'desktop' }, /Added, \d+ tokens/)).toBe(true)
+  const sent = await say('amanu/recall.py:198 explain this')
+  expect(sent.length).toBe(1)
+  expect(sent[0]).toContain('def rrf(')
+  expect((await say('amanu/recall.py:198 thanks')).length).toBe(0)
+  await add()
+  expect((await say('something else')).length).toBe(0) // its name was taken out of the box
+  expect((await say('where is the cap enforced'))[0]).toContain('recall')
 })
