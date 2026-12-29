@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.0
+
+- A guard stops a risky call until Claude has looked at what it touches. It checks what Claude ran, so asking again or explaining does not get past it.
+- A recursive delete waits until that folder has been listed. Deleting the project, its `.git`, the home folder or a system folder is always refused.
+- Git commands that discard work wait for a git status, diff or log since the last edit. Dropping or emptying a table waits for a read of that table.
+- The first edit to a code file waits for a search that reaches it. A new code file waits for one search since your last message. Tests, docs and files outside the project are left alone.
+- Turn it off with the `guard` option. It reads commands with code from ECC's GateGuard, under MIT.
+
 ## 1.6.1
 
 - Recall works on big repos. It no longer indexes folders git ignores. A first index that needs more than 8 seconds saves what it has and carries on at the next search.

@@ -5,6 +5,7 @@ import type { Elements, ElementTable, EngineInterface, Register } from 'claude-c
 
 import type { Audit, Usage as Habits, Act, Hit, Lookups, Packed, Past, Savings, Scope, Search, Tab } from '../types'
 import { k, usd } from './format'
+import { memory, note, refusal } from './guard'
 import { asRecall, isElsewhere } from './lookup'
 
 const PANE = 'amanu'
@@ -481,6 +482,8 @@ const LOOKUP = /\b(where|which (file|function|part)|how (does|do|is|are)|find|lo
 const FROM_INDEX = 'Answered from the project index'
 
 export const register: Register = (on, options) => {
+  // ponytail: kept in the module, so a reload or a resumed session asks for one more look
+  const seen = options.guard === false ? null : memory()
   let measuredAt = 0
   let greps = 0 // main-chat searches by grep since recall was last used
   const answered = new Set<string>() // searches recall has answered. Sent again word for word, one runs as written.
@@ -548,6 +551,7 @@ export const register: Register = (on, options) => {
   })
 
   on('prompt.submit', async ($, e, next) => {
+    seen?.newPrompt()
     const extra: string[] = []
     // only what the person typed, not a notification or another agent's message
     if (!e.isMeta && ['composer', 'bridge', 'sdk', 'unclassified'].includes(e.origin.kind)) {
@@ -584,14 +588,22 @@ export const register: Register = (on, options) => {
   })
 
   on('tool.call', async ($, e, next) => {
-    if (e.tool === 'Agent') return next(e)
+    if (e.tool === 'Agent') {
+      const ran = await next(e)
+      if (seen && ran.deny === undefined) note(seen, { tool: 'Agent', input: { prompt: '' }, root: '', cwd: '' }, ran.text ?? '', true)
+      return ran
+    }
     const input = e as unknown as Record<string, unknown>
+    const call = { tool: e.tool as string, input, root: await $.session.root(), cwd: await $.session.cwd() }
+    const why = seen && await refusal(seen, call, path => $.fs.exists(path))
+    if (why) return { deny: why }
     const begun = begin($, e.tool_use_id, e.tool, e.agentId, input) // not awaited, so the call never waits for the drawing
     let output: string | undefined
     try {
       const ran = await next(e)
       if (ran.deny === undefined) {
         output = ran.text ?? ''
+        if (seen) note(seen, call, output, ran.isError !== true)
         const { kind } = describe(e.tool, input)
         const isAnswered = output.startsWith(FROM_INDEX)
         if (kind === 'recall') greps = 0

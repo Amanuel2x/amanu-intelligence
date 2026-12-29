@@ -216,6 +216,14 @@ Commits and pull requests from a session with this plugin end with one line. Set
 Powered by Amanu Intelligence inside Claude Code
 ```
 
+### Guard
+
+Claude has to look before it breaks something. The guard refuses a recursive delete until that folder has been listed, a git command that discards work until it has checked git since the last edit, and a dropped table until it has read that table. The first edit to a code file waits for a search that reaches it. It checks what Claude ran. Asking again does not get past it.
+
+Deleting the whole project, its `.git`, your home folder or a system folder is always refused.
+
+It reads shell commands, so a script that deletes files on its own is not caught. Neither is a file changed through the shell. When a command does not show what it will delete, Claude is stopped once and asked to explain. Keep your backups. Set `guard` to false to turn it off.
+
 ## The stack
 
 | Plugin | Profile | What it adds | License |
