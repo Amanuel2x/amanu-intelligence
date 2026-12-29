@@ -32,7 +32,7 @@ note "Self-checks"
 # its checks on import from its own dir, no flag). Discovery, not a hardcoded list:
 # a new module with a --self-check is picked up automatically.
 sc_files=$( { grep -rl -- '--self-check' amanu --include='*.py' 2>/dev/null;
-              find amanu -name 'selfcheck.py'; echo scripts/audit.py; echo scripts/savings.py; } | grep -v __pycache__ | sort -u )
+              find amanu -name 'selfcheck.py'; echo scripts/audit.py; echo scripts/savings.py; echo scripts/start.py; } | grep -v __pycache__ | sort -u )
 for f in $sc_files; do
   # some modules run their self-check from a sibling dir (adapters/selfcheck.py)
   if [ "$(basename "$f")" = "selfcheck.py" ]; then

@@ -10,7 +10,7 @@ Results are in the [main README](../README.md#benchmarks). Every run is a line i
 - Ruflo is missing because its server would not connect on the test machine.
 - SWE-bench ran on a Mac without the official Docker images. It covers Django 4.x and SymPy tasks where the official fix passes here. Compare the versions with each other and not with the public leaderboard.
 - The machine was overloaded during SWE-bench, so its times are left out of the main table.
-- The build that was tested has the same skills, search and project brief as 1.8.0. The bar and the pane changed a little afterwards, and a prompt hook that printed nothing was removed.
+- The build that was tested has the same skills, search and project brief as 1.8.0. The bar and the pane changed a little afterwards, and a prompt hook that printed nothing was removed. The recall fix from 1.7.1 was merged in after the runs too.
 
 ## Run it
 

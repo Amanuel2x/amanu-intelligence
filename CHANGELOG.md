@@ -11,6 +11,13 @@
 - The hook that told Claude to run skill-chooser is gone. In tests it added cost and did not help.
 - A shorter README. The detail moved to the guide. The benchmark is in `bench/` with its raw runs. On 55 unseen tasks a run cost 22% less than with no plugin. On SWE-bench it tied.
 
+## 1.7.1
+
+- Recall finds what Claude saved to memory about this project. It never read those notes before. Notes about other projects stay out.
+- Recall leaves out git worktrees that sit beside their main checkout. They filled the results with copies of the same file. Inside a worktree, recall searches that worktree.
+- `/amanu-intelligence:start` finishes its report. It stopped with an error when it compared recall with grep. The tests now run its check.
+
+
 ## 1.7.0
 
 - A guard stops a risky call until Claude has looked at what it touches. It checks what Claude ran, so asking again or explaining does not get past it.
