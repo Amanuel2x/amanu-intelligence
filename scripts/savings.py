@@ -56,6 +56,78 @@ def cost(model, u):
     return (fresh * p_in + read * p_read + (write - hour) * p_in * 1.25 + hour * p_in * 2 + out * p_out) / 1e6
 
 
+SEARCH = re.compile(r"(?:^|&&|;)\s*(?:git grep|grep|rg|find)\s")
+
+
+def lookup(name, given, root=""):
+    """recall, grep, read or None. The same split as describe() in hooks/panel.tsx."""
+    command = str(given.get("command")) if name == "Bash" else ""
+    if name.endswith("__recall") or re.search(r"""recall\.py["']?\s+query\s""", command):
+        return "recall"
+    if name in ("Grep", "Glob") or SEARCH.search(command):
+        # a search of some other folder is not one the project index could have answered
+        paths = [str(given.get("path") or "")] if name != "Bash" else re.findall(r"(?<=\s)[\"']?([~/][^\s\"';|&)]*)", re.sub(r"([\"'])(?![~/])(?:(?!\1).)*\1", " ", command))
+        paths = [os.path.expanduser(p) for p in paths if p[:1] in ("~", "/") and not p.startswith("/dev/")]
+        if root and paths and not any((p.rstrip("/") + "/").startswith(root.rstrip("/") + "/") for p in paths):
+            return None
+        return "grep"
+    return "read" if name == "Read" else None
+
+
+def outputs(path, since):
+    """id -> (time, kind, tokens) of every finished call, kind as lookup() names it, and the size of the last answer.
+    Four characters a token."""
+    asked, out, said = {}, {}, ""
+    try:
+        with open(path, errors="ignore") as f:
+            for line in f:
+                if '"type":"text"' in line and '"assistant"' in line:
+                    said = line
+                if '"tool_use"' not in line and '"tool_result"' not in line:
+                    continue
+                try:
+                    r = json.loads(line)
+                    when = datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00"))
+                    for b in r["message"]["content"]:
+                        if b.get("type") == "tool_use":
+                            asked[b["id"]] = lookup(b["name"], b.get("input") or {}, r.get("cwd") or "")
+                        elif b.get("type") == "tool_result" and b.get("tool_use_id") in asked and when >= since:
+                            body = b.get("content") or ""
+                            size = len(body) if isinstance(body, str) else sum(len(x.get("text") or "") for x in body)
+                            text = body if isinstance(body, str) else "".join(x.get("text") or "" for x in body)
+                            kind = "recall" if text.startswith("Answered from the project index") else asked[b["tool_use_id"]]
+                            out[b["tool_use_id"]] = (when, kind, size / 4)
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+    except OSError:
+        pass
+    try:
+        report = sum(len(b.get("text") or "") for b in json.loads(said)["message"]["content"]) / 4
+    except (ValueError, KeyError, TypeError, AttributeError):
+        report = 0
+    return out, report
+
+
+def tallied(done):
+    return {kind: {"n": sum(d[1] == kind for d in done), "tokens": round(sum(d[2] for d in done if d[1] == kind))}
+            for kind in ("recall", "grep", "read")}
+
+
+def curve(spent, count=60):
+    """[ms, paid so far, main-model price so far] at up to count even steps in time."""
+    if len(spent) < 2:
+        return []
+    spent = sorted(spent)
+    first, last = spent[0][0].timestamp(), spent[-1][0].timestamp()
+    out, paid, would, i = [], 0.0, 0.0, 0
+    for step in range(count + 1):
+        at = first + (last - first) * step / count
+        while i < len(spent) and (spent[i][0].timestamp() <= at or step == count):
+            paid, would, i = paid + spent[i][1], would + spent[i][2], i + 1
+        out.append([round(at * 1000), round(paid, 4), round(would, 4)])
+    return out
+
+
 def note_calls(record, when, calls):
     """Adds the jobs handed off and recall searches in one record to calls, by id, so a copied session adds none twice."""
     for b in record["message"].get("content") or []:
@@ -99,7 +171,7 @@ def replies(path, since, calls, start):
     return {k: v for k, v in out.items() if v[0] >= since}
 
 
-def measure(folders, days=30, recent=0):
+def measure(folders, days=30, recent=0, session=""):
     calls = {}
     since = datetime.now(timezone.utc) - timedelta(days=days)
     seen = set()  # a forked or resumed session copies earlier replies into its own file
@@ -107,6 +179,8 @@ def measure(folders, days=30, recent=0):
     by_agent = defaultdict(lambda: defaultdict(float))
     by_pair = defaultdict(lambda: defaultdict(float))
     unpriced = defaultdict(int)
+    spent, done, ours_at = [], {}, []
+    mine = {"paid": 0.0, "would": 0.0, "replies": 0, "kept": 0, "jobs": 0, "lookups": tallied([])}
     for folder in folders:
         for main_path in sorted(glob.glob(os.path.join(glob.escape(folder), "*.jsonl"))):
             main = replies(main_path, datetime.min.replace(tzinfo=timezone.utc), calls, since)
@@ -117,12 +191,23 @@ def measure(folders, days=30, recent=0):
                     continue
                 seen.add(mid)
                 if family(model):
-                    total["main"] += cost(family(model), usage)
+                    price = cost(family(model), usage)
+                    total["main"] += price
+                    spent.append((when, price, price))
                 else:
                     unpriced[model] += 1
+            is_mine = bool(session) and os.path.basename(main_path) == f"{session}.jsonl"
+            here, _ = outputs(main_path, since)
             subs = os.path.join(glob.escape(main_path[:-len(".jsonl")]), "subagents", "**", "*.jsonl")
             for sub in sorted(glob.glob(subs, recursive=True)):
+                theirs, report = outputs(sub, since)
+                here.update(theirs)
+                if is_mine:
+                    mine["jobs"] += 1
+                    mine["kept"] += round(sum(t for _, _, t in theirs.values()) - report)
                 for mid, (when, model, usage, agent) in replies(sub, since, calls, since).items():
+                    if agent.startswith("amanu-intelligence:"):
+                        ours_at.append(when)
                     if mid in seen:
                         continue
                     seen.add(mid)
@@ -132,10 +217,17 @@ def measure(folders, days=30, recent=0):
                         continue
                     base = line[max(bisect.bisect_right(times, when) - 1, 0)][1]
                     paid, would = cost(ran, usage), cost(base, usage)
+                    spent.append((when, paid, would))
+                    if is_mine:
+                        mine["paid"], mine["would"], mine["replies"] = mine["paid"] + paid, mine["would"] + would, mine["replies"] + 1
                     for row in (total, by_agent[agent], by_pair[f"{base} -> {ran}"]):
                         row["replies"] += 1
                         row["paid"] += paid
                         row["would"] += would
+            done.update(here)
+            if is_mine:
+                mine["lookups"] = tallied(here.values())
+    ours_at += [d[0] for d in done.values() if d[1] == "recall"]
     saved = total["would"] - total["paid"]
     baseline = total["main"] + total["would"]
     latest = sorted(calls.values(), reverse=True)
@@ -148,6 +240,9 @@ def measure(folders, days=30, recent=0):
         "saved_pct_of_total": 100 * saved / baseline if baseline else 0,
         "saved_by_this_plugins_agents_usd": sum(v["would"] - v["paid"] for v in ours),
         "by_agent": {k: dict(v) for k, v in by_agent.items()}, "by_route": {k: dict(v) for k, v in by_pair.items()},
+        "points": curve(spent), "started": round(min(ours_at).timestamp() * 1000) if ours_at else None,
+        "lookups": tallied(done.values()), "session": mine,
+        "prices": {**PRICES, "haiku-5-5 long": LONG_HAIKU},
         "unpriced_replies": dict(unpriced), "jobs": len(of("job")), "searches": len(of("search")),
         "recent": {kind: [{"at": int(w.timestamp() * 1000), "name": n, "detail": d} for w, _, n, d in of(kind)[:recent]]
                    for kind in ("job", "search")},
@@ -220,6 +315,21 @@ def self_check():
     assert [(c["name"], c["detail"]) for c in r["recent"]["job"] + r["recent"]["search"]] == [("scout", "Find it"), ("recall", "daily cap")], r
     with tempfile.TemporaryDirectory() as d:
         assert measure([d])["saved_usd"] == 0
+    now = datetime.now(timezone.utc)
+    line = curve([(now, 1, 4), (now - timedelta(hours=1), 2, 2)], 10)
+    assert len(line) == 11 and line[0][1:] == [2, 2] and line[5][1:] == [2, 2] and line[-1][1:] == [3, 6] and not curve([]), line
+    assert [lookup(*x) for x in (("Bash", {"command": "ls | grep x"}), ("Bash", {"command": "cd a && rg x"}), ("Read", {}), ("mcp__a__recall", {}))] == [None, "grep", "read", "recall"]
+    assert lookup("Bash", {"command": "grep -n x /b/c.ts"}, "/a") is None and lookup("Bash", {"command": "cd /a/b && grep -rn x ."}, "/a") == "grep"
+    with tempfile.TemporaryDirectory() as d:
+        log = os.path.join(d, "a.jsonl")
+        at = now.isoformat()
+        with open(log, "w") as f:
+            for role, content in (("assistant", [{"type": "tool_use", "id": "1", "name": "Grep", "input": {}}]),
+                                  ("user", [{"type": "tool_result", "tool_use_id": "1", "content": [{"type": "text", "text": "x" * 40}]}]),
+                                  ("assistant", [{"type": "text", "text": "y" * 8}])):
+                f.write(json.dumps({"type": role, "timestamp": at, "message": {"content": content}}, separators=(",", ":")) + "\n")
+        found, report = outputs(log, now - timedelta(days=1))
+        assert tallied(found.values())["grep"] == {"n": 1, "tokens": 10} and report == 2, (found, report)
     print("savings self-check OK — prices, cache tiers, duplicates, model switches, losses, unknown models, jobs and searches")
 
 
@@ -230,6 +340,7 @@ def main():
     ap.add_argument("--days", type=int, default=30)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--recent", type=int, default=0, metavar="N", help="with --json, list the latest N jobs and searches")
+    ap.add_argument("--session", default="", metavar="ID", help="with --json, total one session on its own too")
     ap.add_argument("--self-check", action="store_true")
     a = ap.parse_args()
     if a.self_check:
@@ -240,7 +351,7 @@ def main():
     else:
         path = os.path.realpath(os.path.expanduser(a.project))
         folders, where = [os.path.join(root, re.sub(r"[^A-Za-z0-9]", "-", path))], os.path.basename(path)
-    d = measure(folders, a.days, a.recent)
+    d = measure(folders, a.days, a.recent, a.session)
     print(json.dumps(d, indent=2)) if a.json else show(d, where)
 
 

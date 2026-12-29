@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.6.0
+
+- Recall does exact searches. Pass `exact` for a regex and it lists every match by file and line.
+- The main chat no longer has the Grep tool. A single grep of your project sent by an agent or through the shell gets recall's answer. Greps in longer scripts, other folders and ignored files run as written. Turn this off with the `recallFirst` option.
+- On desktop the figures no longer roll. The rolling ones stopped the pane from scrolling.
+- The search count leaves out greps of other folders, which the index could not answer.
+- The Recall tab suggests names as you type and shows which part it is offering, the kind of thing it is and the file it is in. Suggestions come from a list held in memory, so a keystroke starts no process.
+- An empty field shows your recent searches, with Clear, and what Claude searched for most.
+- All, Code, Notes and Sessions narrow the search. `recall.py query --kind` does the same in the terminal.
+- Arrow keys move through the suggestions, Enter picks one and Escape closes them.
+- A search or job that repeats takes one row in the lists on the Live tab.
+- The bar, Live and Savings show this session in dollars after every reply, next to what handing work off saved in it. The 30 day figure stays below.
+- Savings draws two lines from your past sessions, the same work all on your main model and what it cost with work handed off. A mark shows when the project first used the plugin.
+- Usage and About are tabs in the pane. Both lead to setting up the persistent fix agent, as a guide to read or a prompt that starts it with Claude.
+- `audit.py --json` prints the counts for other tools.
+- Counters start from the session log, so a pane opened late is not at zero.
+- Live and Savings show how many times Claude used recall, grep and opened a file, and the tokens each one returned. Savings shows the last 30 days next to this session.
+- The chart has a set size, so a refresh does not move the page while you scroll.
+- Figures roll to their next value and keep their columns.
+- Lookup questions tell Claude to use recall first, and a first grep reminds it once.
+- Add to prompt sends the whole function or note section with your next prompt. The box keeps the short name. Delete the name and the section stays home.
+
 ## 1.5.1
 
 - The bar shows the last savings figure for the project from its first draw. In 1.5.0 it showed $0.00 for about a second.

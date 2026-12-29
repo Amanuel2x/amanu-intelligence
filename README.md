@@ -140,6 +140,8 @@ What this does not prove. No model runs in the benchmark, so it measures context
 
 ### Routing savings
 
+The Savings tab draws this as two lines, before and after, from the session logs you already have. Before is the same tokens priced at your main model. It is a price comparison and not a second run.
+
 ```bash
 python3 scripts/savings.py
 ```
@@ -186,7 +188,7 @@ Inside Claude Code, Claude gets the same search as a tool. It returns the ranked
 
 In a small test on this repo, Haiku answered four lookup questions with 1.4 and with this version. When recall held the answer, two of the four, it took one search in place of three or four steps and finished about 20% sooner. The other two took as long as before.
 
-It runs on SQLite full-text search with the Python standard library, so there is nothing to install. Links in your notes become edges, so a note leads to the code it talks about. Grep is still the right tool for an exact regex.
+It runs on SQLite full-text search with the Python standard library, so there is nothing to install. Links in your notes become edges, so a note leads to the code it talks about. For an exact regex, `recall.py exact -- 'pattern'` lists every match by file and line. Inside Claude Code the main chat uses that and has no Grep tool. A grep sent through the shell gets the same answer when it is a single search of your project. Greps inside longer scripts, in other folders or over files git ignores still run as written. Set `recallFirst` to false to get Grep back. Recall does not read Claude's Read deny rules, so keep secrets in files git ignores.
 
 Set `AMANU_EMBED_URL` to an Ollama-compatible endpoint and recall adds semantic matches. That path is optional and has not been tested against a live model yet.
 
@@ -200,7 +202,7 @@ It serves on `127.0.0.1` only and makes no outside requests. Edit the four color
 
 ### Bar and pane
 
-The pane has three tabs. Live follows your session as Claude works. It counts what subagents read, takes off the report they sent back, and shows the rest as tokens kept out of your chat. The figure without handoffs is an estimate, since it assumes your main model would have read the same things. Jobs handed off and Recall searches cover the last 30 days in this project. Click either one to see the list. Savings shows what cheaper models saved you. Recall searches your project, and a hit can go straight into your prompt.
+The pane has three tabs. Live follows your session as Claude works. It counts what subagents read, takes off the report they sent back, and shows the rest as tokens kept out of your chat. The figure without handoffs is an estimate, since it assumes your main model would have read the same things. Jobs handed off and Recall searches cover the last 30 days in this project. Click either one to see the list. Savings shows what cheaper models saved you. Recall searches your project, and a hit can go straight into your prompt. Add to prompt sends the whole function or section along, read when you press send, so Claude has no file to open. It suggests names while you type, keeps your recent searches for this project on your machine, and can stick to code, notes or sessions. Use the arrow keys, Enter and Escape. The desktop app does not pass Escape to plugins, so there it does what the app decides.
 
 The bar shows one line above the prompt with your savings and your current goal. The goal is your last full request, or the one you set with `/goal`. While Claude searches or a subagent works, the bar shows that instead. A line moves across the bar and every tab, fast while Claude works and slow while it waits. It holds still if your system asks for less motion. Open brings up the pane and Hide puts the bar away for the session. `/amanu-console` brings both back.
 

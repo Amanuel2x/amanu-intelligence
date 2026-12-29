@@ -224,6 +224,8 @@ def main():
     if "--self-check" in sys.argv:
         return self_check()
     d = collect()
+    if "--json" in sys.argv:
+        return print(json.dumps(d))
     n = d["prompts"]
     print(f"prompts analysed: {n}")
     if n:
