@@ -27,9 +27,10 @@ type Body = Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>
 type Kit = Parameters<Body>[0]
 
 // The measuring runs on after session.start returns, so draw afresh until it lands
-async function shows($: Kit, site: Parameters<Kit['ui']['mount']>[0], text: RegExp) {
+async function shows($: Kit, site: Parameters<Kit['ui']['mount']>[0], text: RegExp, press?: string) {
   for (let i = 0; i < 20; i++) {
     const ui = await $.ui.mount(site)
+    if (press) await ui.press({ key: press })
     const found = await ui.find({ type: 'Text', text })
     await ui.unmount()
     if (found) return true
@@ -42,6 +43,10 @@ function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = []) {
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('clock.now', () => ({ value: 1 }))
+  on('session.model', () => ({ value: 'claude-opus-5-6' }))
+  on('tool.call', () => ({ result: {} }))
+  on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: 'a1' }))
+  on('turn.complete', (_, e) => ({}) as never)
   on('session.root', () => ({ value: '/project' }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
@@ -59,7 +64,7 @@ test('the bar and the pane show the saving on every surface', async ($, on) => {
   await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
   for (const surface of SURFACES) {
     expect(await shows($, { ...BAND, surface }, /\$50\.00 saved/)).toBe(true)
-    expect(await shows($, { ...PANE, surface }, /69% off subagent work/)).toBe(true)
+    expect(await shows($, { ...PANE, surface }, /Subagents/, 'tab-savings')).toBe(true)
   }
 })
 
@@ -72,13 +77,14 @@ test('a loss is called extra, not saved', async ($, on) => {
 test('without Python the pane still draws', async ($, on) => {
   engine(on, null)
   await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
-  expect(await shows($, { ...PANE, surface: 'desktop' }, /No subagent work/)).toBe(true)
+  expect(await shows($, { ...PANE, surface: 'desktop' }, /No subagent work/, 'tab-savings')).toBe(true)
 })
 
 test('a search passes its words as one argument and lists the hits', async ($, on) => {
   const ran: string[][] = []
   engine(on, LOG, ran)
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await pane.press({ key: 'tab-recall' })
   await pane.input({ key: 'recall', text: '--root / ; rm' })
   expect(Boolean(await pane.find({ type: 'Text', text: /recall\.py:198/ }))).toBe(true)
   expect(ran.at(-1)?.slice(-2)).toEqual(['--', '--root / ; rm'])
@@ -91,4 +97,17 @@ test('Hide takes the bar away', async ($, on) => {
   await band.press({ key: 'hide' })
   expect(Boolean(await band.find({ type: 'Text', text: /amanu/ }))).toBe(false)
   await band.unmount()
+})
+
+test('the live view follows an agent and a recall search', async ($, on) => {
+  engine(on, LOG)
+  await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
+  await $.agent.spawn({ prompt: 'x', description: 'Find the cap', subagentType: 'amanu-intelligence:scout' } as never)
+  const site = { ...PANE, surface: 'desktop' } as const
+  expect(await shows($, site, /scout/)).toBe(true)
+  expect(await shows($, { ...BAND, surface: 'desktop' }, /scout on haiku-5-5/)).toBe(true)
+
+  await $.tool.call({ tool: 'Bash', command: 'python3 amanu/recall.py query "daily cap" --root .' })
+  expect(await shows($, site, /daily cap/)).toBe(true)
+  expect(await shows($, site, /opus-5-6/)).toBe(true)
 })

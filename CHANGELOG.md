@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- The pane opens on a live view of the session. It lists subagents with their model, recall searches, skills and tool calls. Rows open for detail. It keeps short labels for the current session only.
+- The bar names the running subagent and its model.
+- The bar and pane use the console's theme.
+- A recall hit can be added to your prompt with one click.
+
 ## 1.3.0
 
 - A bar above the prompt and a pane beside the chat. They show routing savings and recall search, and open the full console. Turn either off in the plugin options.
