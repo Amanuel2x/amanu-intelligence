@@ -24,6 +24,7 @@ import sqlite3
 import sys
 import urllib.request
 from array import array
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -238,6 +239,7 @@ def index(root=".") -> dict:
     present = _walk(root)
     wanted = {p: m for p, m in present.items() if _kind(p)}
     with closing(_connect(root)) as con, con:
+        con.execute("BEGIN IMMEDIATE")  # lock before reading, or two runs at once insert the same file
         known = dict(con.execute("SELECT path, mtime FROM files"))
         changed = [p for p, m in wanted.items() if known.get(p) != m]
         removed = [p for p in known if p not in wanted]
@@ -419,6 +421,14 @@ def _self_check() -> None:
         assert set(_walk(root)) == {"skills/recall/SKILL.md", "skills/THIRD_PARTY_NOTICES.md"}, "bundled library"
         (root / "skills/THIRD_PARTY_NOTICES.md").unlink()
         assert "skills/bundled/SKILL.md" in _walk(root), "a project's own skills/ stays indexed"
+
+    with tempfile.TemporaryDirectory() as d:
+        for i in range(200):
+            (Path(d) / f"n{i}.md").write_text(f"# note {i}\n", encoding="utf-8")
+        _connect(Path(d).resolve()).close()
+        with ThreadPoolExecutor(6) as pool:
+            done = list(pool.map(lambda _: index(d), range(6)))  # raises if two runs insert the same file
+        assert sum(r["indexed"] for r in done) == 200, "runs at the same time index each file once"
 
     assert [i for i, _ in rrf(["a", "b", "c"], ["b", "c", "d"])] == ["b", "c", "a", "d"]
     print("recall self-check OK — ranking, symbol lines, link graph, edit/delete reindex, "

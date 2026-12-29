@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- A bar above the prompt and a pane beside the chat. They show routing savings and recall search, and open the full console. Turn either off in the plugin options.
+- `scripts/savings.py` measures what cheaper models saved, from local session logs. `audit` runs it too.
+- The benchmark also reports how often grep finds the right file.
+- Fixed a crash when two recall searches indexed the same project at the same time.
+
 ## 1.2.0
 
 - Recall takes up to four wordings of a question in one call and returns one ranked list at the usual size.

@@ -61,7 +61,7 @@ def _git_grep(root, term):
     return [line[:WIDTH] for line in out.splitlines()]
 
 
-def grep(root, q):
+def grep(root, q, want=None):
     # ponytail: the baseline is generous to grep. It uses the single keyword with the
     # fewest matches, as a careful agent would, and clips long lines like a grep tool does.
     t0 = time.perf_counter()
@@ -76,7 +76,9 @@ def grep(root, q):
             read += sum(len(x[:WIDTH]) + 1 for x in text)
         except OSError:
             pass
-    return out, out + read, ms
+    # the benchmark's own files quote the questions, so they don't take up grep's places
+    top = [f for f, _ in files.most_common() if not f.startswith("scripts/bench")][:5]
+    return out, out + read, ms, want in top
 
 
 def run(root, questions, rephrased=None):
@@ -91,8 +93,8 @@ def run(root, questions, rephrased=None):
             times.append((time.perf_counter() - t0) * 1000)
         # rank of the expected file among the top five hits, 0 when absent
         found = None if want is None else next((i for i, h in enumerate(hits, 1) if h["path"] == want), 0)
-        g, gr, gms = grep(root, q)
-        rows.append((q, len(recall.render(hits)), statistics.median(times), g, gr, gms, found))
+        g, gr, gms, gfound = grep(root, q, want)
+        rows.append((q, len(recall.render(hits)), statistics.median(times), g, gr, gms, found, gfound))
     return rows
 
 
@@ -170,7 +172,7 @@ def main():
 
     head = ["question", "recall tok", "recall ms", "grep tok", "grep+read tok", "found"]
     body = [[q, tok(r), f"{ms:.0f}", tok(g), tok(gr), "-" if f is None else "yes" if f else "no"]
-            for q, r, ms, g, gr, _, f in rows]
+            for q, r, ms, g, gr, _, f, _ in rows]
     sep = " | " if a.markdown else "  "
     widths = [max(len(str(x)) for x in col) for col in zip(head, *body)]
     line = lambda cells: sep.join(str(c).ljust(w) for c, w in zip(cells, widths))  # noqa: E731
@@ -196,7 +198,8 @@ def main():
         top1, top3 = (sum(0 < f <= k for f in checked) for k in (1, 3))
         mrr = sum(1 / f for f in checked if f) / n
         print(f"expected file ranked: top-1 {top1}, top-3 {top3} of {n}, MRR {mrr:.3f}")
-        print(f"expected file in recall's top five: {sum(map(bool, checked))} of {n}")
+        print(f"expected file in recall's top five: {sum(map(bool, checked))} of {n}, "
+              f"in grep's five files with the most matches: {sum(x[7] for x in rows if x[6] is not None)} of {n}")
 
 
 if __name__ == "__main__":
