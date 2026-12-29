@@ -23,6 +23,11 @@ const LOG = {
 }
 const HITS = [{ path: 'amanu/recall.py', line: 198, kind: 'code', heading: 'rrf', snippet: '', score: 1, links: [] }]
 
+const AUDIT = {
+  prompts: 1200, by_day: {}, median_len: 90, model_effort_switches: 60, make_sure: 120, still_again: 30,
+  skills_installed: 300, skills_used_60d: 12, claude_md_kb: [{ path: '/a/b/CLAUDE.md', kb: 11 }], subagent_model: 'sonnet',
+}
+
 const TITLES = [
   ['code', 'amanu/recall.py', 198, 'rrf'], ['note', 'docs/cap.md', 3, 'Daily cap'], ['code', 'src/worker.js', 57, 'dailyLimit'],
   ['session', '.sessions/a.md', 1, 'Why the daily cap'],
@@ -68,7 +73,7 @@ function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = [], hel
   on('session.root', () => ({ value: '/project' }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
-    const out = e.argv.some(a => a.endsWith('savings.py')) ? log : e.argv.includes('titles') ? TITLES : e.argv.includes('blocks') ? [{ spot: 'amanu/recall.py:198', text: '--- amanu/recall.py:198-200\n198\tdef rrf(' }] : HITS
+    const out = e.argv.some(a => a.endsWith('savings.py')) ? log : e.argv.includes('--json') && e.argv.some(a => a.endsWith('audit.py')) ? AUDIT : e.argv.includes('titles') ? TITLES : e.argv.includes('blocks') ? [{ spot: 'amanu/recall.py:198', text: '--- amanu/recall.py:198-200\n198\tdef rrf(' }] : HITS
     return { value: { exitCode: out === null ? 1 : 0, stdout: JSON.stringify(out), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('ui.render', ($, e) => {
@@ -328,4 +333,26 @@ test('past sessions fill the counters and draw the two lines', async ($, on) => 
   }
   expect(await shows($, { ...BAND, surface: 'desktop' }, /\$3\.00 saved now/)).toBe(true)
   expect(await shows($, { ...PANE, surface: 'vscode' }, /^500$/)).toBe(true)
+})
+
+test('Usage and About draw on every surface and lead to the agent setup', async ($, on) => {
+  const ran: string[][] = []
+  engine(on, LOG, ran)
+  on('fs.read', () => ({ value: '<svg><rect x="1" y="2" width="3" height="1" fill="#abcdef"/></svg>' }) as never)
+  await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
+  for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
+    const site = { ...PANE, surface }
+    await shows($, site, /never there/, 'tab-usage')
+    expect(await shows($, site, /^1,200 prompts/)).toBe(true)
+    expect(await shows($, site, /10\.0%/)).toBe(true)
+    expect(await shows($, site, /Trim b\/CLAUDE\.md/)).toBe(true)
+    expect(await shows($, site, /Built by Amanuel/, 'tab-about')).toBe(true)
+    const ui = await $.ui.mount(site as never)
+    const links = await ui.findAll({ type: 'Link' })
+    expect(links.map(l => (l.props as { href: string }).href).some(h => h.endsWith('persistent/sentry-agent/README.md#setup'))).toBe(true)
+    if (surface === 'desktop') expect(((await ui.find({ type: 'Svg' }))?.props as { source: string }).source).toContain('d="M1 2h3v1h-3z"')
+    await ui.press({ key: 'agent-setup' })
+    await ui.unmount()
+  }
+  expect(ran.filter(argv => argv.some(a => a.endsWith('audit.py'))).length).toBe(1) // one count, not one per visit
 })

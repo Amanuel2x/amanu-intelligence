@@ -19,7 +19,21 @@ export type Savings = {
 /** A job or a search from an earlier session, read from the local logs. */
 export type Past = { at: number; name: string; detail: string }
 export type Hit = { path: string; line: number; kind: string; heading: string; snippet: string }
-export type Tab = 'live' | 'savings' | 'recall'
+export type Tab = 'live' | 'savings' | 'recall' | 'usage' | 'about'
+/** What scripts/audit.py counts over your prompt history. No prompt text. */
+export type Audit = {
+  prompts: number
+  by_day: Record<string, number>
+  median_len: number
+  model_effort_switches: number
+  make_sure: number
+  still_again: number
+  skills_installed: number
+  skills_used_60d: number
+  claude_md_kb: { path: string; kb: number }[]
+  subagent_model: string | null
+}
+export type Usage = { status: 'idle' | 'busy' | 'done' | 'failed'; audit: Audit | null }
 /** One thing Claude did: handed work to an agent, asked recall, loaded a skill, or ran a tool. */
 export type Act = {
   id: string
@@ -63,6 +77,7 @@ declare module 'claude-code' {
       acts: Shaped<Act[]>
       tally: Shaped<Record<string, number>>
       openAct: string
+      usage: Shaped<Usage>
       /** Sections waiting to go out with the next prompt. */
       packed: Shaped<Packed[]>
       /** This session in dollars at list price, after every reply. `would` is subagent work priced at the main model. */

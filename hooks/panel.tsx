@@ -3,7 +3,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Elements, ElementTable, EngineInterface, Register } from 'claude-code'
 
-import type { Act, Hit, Lookups, Packed, Past, Savings, Scope, Search, Tab } from '../types'
+import type { Audit, Usage as Habits, Act, Hit, Lookups, Packed, Past, Savings, Scope, Search, Tab } from '../types'
 import { k, usd } from './format'
 
 const PANE = 'amanu'
@@ -46,6 +46,8 @@ const past = atom({ plugin: 'amanu-intelligence', key: 'past' } as const, NO_PAS
 const only = atom({ plugin: 'amanu-intelligence', key: 'only' } as const, '' as '' | 'job' | 'search')
 const NO_PACK: Packed[] = []
 const packed = atom({ plugin: 'amanu-intelligence', key: 'packed' } as const, NO_PACK, { shape: 'packed-1' })
+const NO_USAGE: Habits = { status: 'idle', audit: null }
+const usage = atom({ plugin: 'amanu-intelligence', key: 'usage' } as const, NO_USAGE, { shape: 'usage-1' })
 const NO_LIVE = { cost: 0, paid: 0, would: 0, replies: 0 }
 const live = atom({ plugin: 'amanu-intelligence', key: 'live' } as const, NO_LIVE, { shape: 'live-1' })
 const goal = atom({ plugin: 'amanu-intelligence', key: 'goal' } as const, '')
@@ -323,6 +325,50 @@ async function find($: EngineInterface, text: string, picked?: Suggestion): Prom
 }
 
 /** Runs the web console until the session ends. It opens the browser itself. */
+const REPO = 'https://github.com/Amanuel2x/amanu-intelligence'
+const AGENT_GUIDE = `${REPO}/blob/master/persistent/sentry-agent/README.md#setup`
+
+/** Counts the prompt history. It reads every session log, so the last result shows until the new one is in. */
+async function habits($: EngineInterface, isForced = false): Promise<void> {
+  const now = await read($, usage)
+  if (now.status === 'busy' || (now.status === 'done' && !isForced)) return
+  let audit = now.audit
+  try {
+    audit ??= ((await $.store.get('usage')) as Audit | undefined) ?? null
+  } catch {
+    // nothing kept yet
+  }
+  await update($, usage, () => ({ status: 'busy' as const, audit }))
+  try {
+    const ran = await $.process.run(['python3', `${$.plugin.root}/scripts/audit.py`, '--json'], { cwd: await $.session.root() })
+    if (ran.exitCode !== 0) throw new Error(ran.stderr)
+    const fresh = JSON.parse(ran.stdout) as Audit
+    await update($, usage, () => ({ status: 'done' as const, audit: fresh }))
+    await $.store.set('usage', fresh)
+  } catch {
+    await update($, usage, u => (u.status === 'busy' ? { status: 'failed' as const, audit } : u))
+  }
+}
+
+let portrait = ''
+
+/** The About picture with its pixels joined into one path a colour, which is a fraction of the size to send. */
+async function picture($: EngineInterface): Promise<string> {
+  if (portrait) return portrait
+  try {
+    const svg = await $.fs.read(`${$.plugin.root}/assets/avatar.svg`)
+    const paths = new Map<string, string>()
+    for (const [, x, y, w, tall, fill] of svg.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" fill="(#\w+)"/g)) {
+      paths.set(fill ?? '', `${paths.get(fill ?? '') ?? ''}M${x} ${y}h${w}v${tall}h-${w}z`)
+    }
+    const body = [...paths].map(([fill, d]) => `<path fill="${fill}" d="${d}"/>`).join('')
+    if (body) portrait = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="160" height="160" shape-rendering="crispEdges">${body}</svg>`
+  } catch {
+    // About goes without its picture
+  }
+  return portrait
+}
+
 async function serve($: EngineInterface): Promise<void> {
   if (await read($, isServing)) return
   await update($, isServing, () => true)
@@ -622,7 +668,7 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Button, Input, Text } = $.ui.resolve(e)
+    const { Box, Button, Input, Link, Text } = $.ui.resolve(e)
     const isTerminal = e.surface === 'terminal'
     const { Chip, Meter, Rule } = parts(Box, Button, Text, isTerminal)
     const s = await figure($)
@@ -1058,12 +1104,118 @@ export const register: Register = (on, options) => {
       )
     }
 
+    /** The way in to the agent that runs with no session open. */
+    const agentCard = () => (
+      <Box flexDirection="column" width="100%">
+        {Rule()}
+        <Box flexDirection="column" gap={isTerminal ? 0 : 0.4} {...inset}>
+          <Text color={C.text} weight="semibold">Keep an agent running</Text>
+          <Text color={C.muted}>A production error in Sentry becomes a pull request for you to review. It never merges or deploys.</Text>
+        </Box>
+        <Box width="100%" flexWrap="wrap" backgroundColor={C.surface}>
+          {Chip('agent-setup', 'Set it up with Claude', async () => {
+            await $.prompt.fill({ text: `Help me set up the persistent fix agent. Follow ${$.plugin.root}/persistent/sentry-agent/README.md one step at a time. Ask me before you deploy or create anything, and leave every secret for me to type. `, mode: 'append' })
+          })}
+          <Box paddingX={1.5} paddingY={isTerminal ? 0 : 0.5}><Link href={AGENT_GUIDE}><Text color={C.amber} weight="semibold">Setup guide ↗</Text></Link></Box>
+        </Box>
+      </Box>
+    )
+
+    const habit = await read($, usage)
+    const usageView = () => {
+      const a = habit.audit
+      if (!a) return title(habit.status === 'failed' ? 'Usage did not load.' : 'Reading your history.', habit.status === 'failed' ? 'It needs Python 3. Press Refresh to try again.' : 'Counts only. This can take several seconds the first time.')
+      const share = (n: number) => (a.prompts ? (100 * n) / a.prompts : 0)
+      const used = a.skills_installed ? (100 * a.skills_used_60d) / a.skills_installed : 0
+      const days = Array.from({ length: 84 }, (_, i) => {
+        const d = new Date(clock)
+        d.setHours(12, 0, 0, 0)
+        d.setDate(d.getDate() - 83 + i)
+        return a.by_day[`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`] ?? 0
+      })
+      const busiest = Math.max(1, ...days)
+      const shade = (n: number) => (n === 0 ? C.raised : ['#4a3517', '#7d5721', '#b57d2f', C.amber][Math.min(3, Math.floor((n / busiest) * 4))] ?? C.amber)
+      const line = (name: string, value: string, percent: number | null, color: string) => (
+        <Box key={name} flexDirection="column" width="100%">
+          {Rule()}
+          <Box flexDirection="column" gap={isTerminal ? 0 : 0.4} {...inset}>
+            <Box width="100%" justifyContent="space-between" gap={1}>
+              <Text color={C.text} wrap="end">{name}</Text>
+              <Box flexShrink={0}><Text tabular weight="bold" color={color}>{value}</Text></Box>
+            </Box>
+            {percent !== null && Meter(percent, 100, 24, color)}
+          </Box>
+        </Box>
+      )
+      const tips = [
+        share(a.model_effort_switches) > 2 && 'Pick the model once per session. Switching drops the prompt cache.',
+        !a.subagent_model && 'Set CLAUDE_CODE_SUBAGENT_MODEL=sonnet so subagents stop inheriting the top model.',
+        used < 10 && 'Turn off plugins you never use.',
+        ...a.claude_md_kb.filter(m => m.kb > 8).map(m => `Trim ${m.path.replace(/^.*\/(?=[^/]+\/[^/]+$)/, '')} (${m.kb.toFixed(1)} KB) toward 200 lines.`),
+      ].filter((t): t is string => Boolean(t))
+      return (
+        <Box flexDirection="column" width="100%">
+          {title(`${a.prompts.toLocaleString('en-US')} prompts.`, `${habit.status === 'busy' ? 'Counting again. ' : ''}From every project on this machine. Counts only, no prompt text.`, C.amber)}
+          {Rule()}
+          <Box flexDirection="column" gap={isTerminal ? 0 : 0.4} {...inset}>
+            <Text size="caption" color={C.faint}>Last 84 days, a column a week</Text>
+            <Box flexDirection="column" width="100%" gap={isTerminal ? 0 : 0.2}>
+              {Array.from({ length: 7 }, (_, row) => (
+                <Box key={`day-${row}`} width="100%" gap={isTerminal ? 1 : 0.4}>
+                  {Array.from({ length: 12 }, (_, week) => {
+                    const n = days[week * 7 + row] ?? 0
+                    return isTerminal ? <Text key={`w-${week}`} color={shade(n)}>■</Text> : <Box key={`w-${week}`} flexGrow={1} height={0.6} backgroundColor={shade(n)} />
+                  })}
+                </Box>
+              ))}
+            </Box>
+          </Box>
+          {line('Median prompt length', `${a.median_len} characters`, null, C.text)}
+          {line('Model or effort switches', `${share(a.model_effort_switches).toFixed(1)}%`, share(a.model_effort_switches), C.steel)}
+          {line('Prompts with "make sure"', `${share(a.make_sure).toFixed(1)}%`, share(a.make_sure), C.amber)}
+          {line('Prompts with "still" or "again"', `${share(a.still_again).toFixed(1)}%`, share(a.still_again), C.amber)}
+          {line('Skills used in 60 days', `${a.skills_used_60d} of ${a.skills_installed}`, used, C.steel)}
+          {Rule()}
+          <Box flexDirection="column" gap={isTerminal ? 0 : 0.4} {...inset}>
+            <Text color={C.text} weight="semibold">What to change</Text>
+            {tips.length === 0 ? <Text color={C.muted}>Nothing. Your setup is lean.</Text> : tips.map(t => <Text key={t} color={C.muted}><Text color={C.amber}>■ </Text>{t}</Text>)}
+          </Box>
+          {agentCard()}
+        </Box>
+      )
+    }
+
+    const face = now === 'about' && !isTerminal ? await picture($) : ''
+    const aboutView = () => {
+      const { Svg } = $.ui.resolve(e) as Pick<Elements['desktop'], 'Svg'>
+      return (
+        <Box flexDirection="column" width="100%">
+          {face !== '' && <Box width="100%" justifyContent="center" backgroundColor={C.surface}><Svg source={face} width={160} height={160} alt="Amanuel in pixel art, wearing a dark puffer jacket" /></Box>}
+          {title('Built by Amanuel.', 'Star this repo and share it with friends if you ship something cool.', C.amber)}
+          <Box width="100%" flexWrap="wrap" backgroundColor={C.surface}>
+            <Box paddingX={1.5} paddingY={isTerminal ? 0 : 0.5} backgroundColor={C.amber}><Link href={REPO}><Text color={C.ink} weight="semibold">Star on GitHub ↗</Text></Link></Box>
+            <Button key="share" label="Copy share link" plain onPress={async press => {
+              const took = await $.ui.copy({ text: REPO, surface: press.surface })
+              $.ui.toast(took.isCopied ? 'Link copied' : `Copy this link. ${REPO}`)
+            }}>
+              <Box key="share-face" paddingX={1.5} paddingY={isTerminal ? 0 : 0.5} hover={{ backgroundColor: C.strong }}><Text weight="semibold" color={C.text}>Copy share link</Text></Box>
+            </Button>
+          </Box>
+          {agentCard()}
+          {Rule()}
+          <Box {...inset}><Text size="caption" color={C.faint}>MIT licensed.</Text></Box>
+        </Box>
+      )
+    }
+
     return (
       <Box mono flexDirection="column" width="100%" backgroundColor={C.bg}>
-        <Box width="100%" backgroundColor={C.surface}>
+        <Box width="100%" flexWrap="wrap" backgroundColor={C.surface}>
           {Chip('tab-live', 'Live', () => update($, tab, () => 'live' as const), now === 'live')}
           {Chip('tab-savings', 'Savings', () => update($, tab, () => 'savings' as const), now === 'savings')}
           {Chip('tab-recall', 'Recall', () => { void learn($); return update($, tab, () => 'recall' as const) }, now === 'recall')}
+          {Chip('tab-usage', 'Usage', () => { void habits($); return update($, tab, () => 'usage' as const) }, now === 'usage')}
+          {Chip('tab-about', 'About', () => update($, tab, () => 'about' as const), now === 'about')}
         </Box>
         {pulse($, e, '100%', (await read($, isWorking)) || list.some(isRunning))}
         <Box gap={1} {...inset}>
@@ -1071,11 +1223,12 @@ export const register: Register = (on, options) => {
           <Text color={aim ? C.text : C.muted} maxLines={2}>{aim || 'Set by your next prompt.'}</Text>
         </Box>
         {Rule()}
-        {now === 'live' ? liveView() : now === 'savings' ? sessionView() : recallView()}
+        {now === 'live' ? liveView() : now === 'savings' ? sessionView() : now === 'usage' ? usageView() : now === 'about' ? aboutView() : recallView()}
         {Rule()}
         <Box width="100%" backgroundColor={C.surface}>
           {Chip('console', serving ? `Running on port ${PORT}` : 'Open full console', () => { void serve($) })}
           {now === 'savings' && Chip('refresh', 'Refresh', () => { void measure($) })}
+          {now === 'usage' && Chip('recount', habit.status === 'busy' ? 'Counting' : 'Refresh', () => { void habits($, true) })}
         </Box>
       </Box>
     )

@@ -9,6 +9,8 @@
 - A search or job that repeats takes one row in the lists on the Live tab.
 - The bar, Live and Savings show this session in dollars after every reply, next to what handing work off saved in it. The 30 day figure stays below.
 - Savings draws two lines from your past sessions, the same work all on your main model and what it cost with work handed off. A mark shows when the project first used the plugin.
+- Usage and About are tabs in the pane. Both lead to setting up the persistent fix agent, as a guide to read or a prompt that starts it with Claude.
+- `audit.py --json` prints the counts for other tools.
 - Counters start from the session log, so a pane opened late is not at zero.
 - Live and Savings show how many times Claude used recall, grep and opened a file, and the tokens each one returned. Savings shows the last 30 days next to this session.
 - Figures roll to their next value and keep their columns.
