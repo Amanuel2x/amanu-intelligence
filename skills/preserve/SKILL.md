@@ -1,6 +1,6 @@
 ---
 name: preserve
-description: "Promote a session learning into durable cross-session memory by creating a typed memory file and indexing it in MEMORY.md. Use for insights that should persist across all future Claude sessions (not just this project's work). Examples: '/preserve', 'remember this for next time', 'save that to memory'."
+description: "Saves one lesson to this project's memory for later sessions."
 ---
 
 # /preserve — Promote Session Learning to Durable Memory

@@ -2,6 +2,7 @@
 name: recall
 description: Query a local index of this project's notes, session logs and code symbols. Use it BEFORE grep or Glob sweeps for "where is X", "what did we decide about Y" or "how does X connect to Y" questions.
 argument-hint: "[question]"
+disable-model-invocation: true
 ---
 
 # Recall

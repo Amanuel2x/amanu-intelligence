@@ -1,15 +1,6 @@
 ---
 name: doc-cartographer
-description: |
-  Understands a whole repository through its knowledge graph and writes accurate
-  architecture documentation with Mermaid diagrams. Use PROACTIVELY when the user
-  asks to "document this repo", "explain the architecture", "generate docs with
-  diagrams", "draw the call flow", "map the system", "onboarding docs", or wants a
-  visual/written overview of how a codebase fits together. Every claim and every
-  diagram is generated from the graph and the source — never from memory. Distinct
-  from doc-updater (which refreshes README/codemap after a code change): this agent
-  builds architecture understanding and diagrams from scratch. It reads and writes
-  docs; it does not modify product code.
+description: Writes architecture docs with Mermaid diagrams from a repo's knowledge graph. Use when asked to document or map a codebase.
 tools: ["Read", "Write", "Edit", "Bash", "Grep", "Glob", "mcp__graphify__query_graph", "mcp__graphify__god_nodes", "mcp__graphify__shortest_path", "mcp__graphify__get_neighbors"]
 model: opus
 memory: project

@@ -1,6 +1,7 @@
 ---
 name: gc
 description: Garbage collect a project's notes and index. Use when asked to "clean up notes", "garbage collect", or "summarize old sessions".
+disable-model-invocation: true
 ---
 
 # GC

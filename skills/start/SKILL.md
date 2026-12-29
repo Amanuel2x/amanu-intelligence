@@ -1,7 +1,6 @@
 ---
 name: start
-description: "One minute look at what this plugin does on your own project. Project brief, recall against grep, token saving settings and duplicate skills. Usage: '/amanu-intelligence:start'."
-when_to_use: "Use when the user has just installed the plugin, asks what it does or how to begin, or accepts the offer to run start."
+description: "Shows what this plugin does on the user's own project. Use after install or when asked how to begin."
 ---
 
 # Start

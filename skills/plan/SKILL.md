@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Restate requirements, assess risks, and create step-by-step implementation plan. WAIT for user CONFIRM before touching any code.
+description: "Writes a step-by-step plan and waits for a yes before any code."
 argument-hint: "[feature description | path/to/*.prd.md]"
 ---
 

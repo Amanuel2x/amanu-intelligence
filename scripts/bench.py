@@ -42,7 +42,6 @@ DEFAULT = {
     "verify sentry signature": "persistent/sentry-agent/worker.js",
     "reciprocal rank fusion": "amanu/recall.py",
     "task card done when": "skills/skill-chooser/SKILL.md",
-    "prompt gate acknowledgement": "hooks/prompt-gate.py",
     "content security policy console": "scripts/console.py",
     "model effort switches": "scripts/audit.py",
     "subagent model sonnet tune": "setup.sh",

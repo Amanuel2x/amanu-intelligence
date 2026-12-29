@@ -420,17 +420,57 @@ def render(hits: list[dict], budget: int = 1200) -> str:
     return out
 
 
-def source(hits: list[dict], root=".", files: int = 3, lines: int = 24) -> str:
-    """Numbered source of the first few symbols, so the reader need not open the files."""
-    out = []
-    # a hit headed by its own path is a whole file, not a symbol
-    for h in [h for h in hits if h["kind"] == "code" and h["heading"] != h["path"]][:files]:
+IS_TEST = re.compile(r"(?:^|/)(?:tests?|__tests__|spec)/|(?:^|/)(?:test_|conftest)|[._-](?:test|spec)\.\w+$|_test\.\w+$|Tests?\.\w+$", re.I)
+
+
+def _tests_for(path: str, name: str, root: Path, files: list[str]) -> str:
+    """The test file named after `path`, with the lines that mention `name`."""
+    def bare(f):
+        return re.sub(r"[^a-z0-9]|tests?|spec", "", Path(f).name.rsplit(".", 1)[0].lower())
+    stem, folder = bare(path), re.sub(r"[^a-z0-9]", "", Path(path).parent.name.lower())
+    want = {folder} if stem in ("init", "index", "main", "mod", "") else {stem, folder + stem}
+    found = sorted((f for f in files if f != path and IS_TEST.search(f) and _kind(f) == "code" and bare(f) in want), key=len)
+    if not found:
+        return ""
+    try:
+        text = (root / found[0]).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    at = [str(i) for i, l in enumerate(text, 1) if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", l)][:4]
+    return f"tests: {found[0]}" + (f", {name} at line {', '.join(at)}" if at else "")
+
+
+def source(hits: list[dict], root=".", files: int = 3, lines: int = 90, budget: int = 150) -> str:
+    """Numbered source of the first few symbols, whole when they fit, so the reader need not open the files."""
+    out, root = [], Path(root)
+    # a hit headed by its own path is a whole file, not a symbol. Tests come after the code they test.
+    code = sorted((h for h in hits if h["kind"] == "code" and h["heading"] != h["path"]), key=lambda h: bool(IS_TEST.search(h["path"])))[:files]
+    known = None
+    for h in code:
         try:
-            text = (Path(root) / h["path"]).read_text(encoding="utf-8", errors="replace").splitlines()
+            text = (root / h["path"]).read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
             continue
-        body = text[h["line"] - 1:h["line"] - 1 + lines]
-        out.append("\n".join([f"--- {h['path']}"] + [f"{h['line'] + i}\t{l[:200]}" for i, l in enumerate(body)]))
+        start = h["line"] - 1
+        if start >= len(text):
+            continue
+        end = _end(text, start, False)
+        # the first gets the room, the others a look
+        body = text[start:min(end, start + min(budget, lines if not out else 24))]
+        while body and not body[-1].strip():
+            body.pop()
+        budget -= len(body)
+        if not body:
+            continue
+        cut = f" (cut, it runs to line {end})" if end > start + len(body) and any(l.strip() for l in text[start + len(body):end]) else ""
+        out.append("\n".join([f"--- {h['path']}{cut}"] + [f"{h['line'] + i}\t{l[:200]}" for i, l in enumerate(body)]))
+        if len(out) == 1 and not IS_TEST.search(h["path"]):
+            if known is None:
+                with closing(_connect(root)) as con:
+                    known = [r[0] for r in con.execute("SELECT path FROM files")]
+            found = _tests_for(h["path"], h["heading"], root, known)
+            if found:
+                out[0] += "\n" + found
     return "\n".join(out)
 
 
@@ -731,6 +771,16 @@ def _self_check() -> None:
 
         assert source([sym], root) == "--- src/auth.py\n5\tdef verify_token(tok):\n6\t    return bool(tok)"
         assert source([top, {**sym, "path": "gone.py"}], root) == "", "notes and missing files add nothing"
+        assert _tests_for("Lib/http/cookies.py", "x", root, ["Lib/test/test_http_cookies.py"]) == "", "a file that is gone is not named"
+        put("tests/test_auth.py", "from auth import verify_token\n\n\ndef test_ok():\n    assert verify_token(1)\n")
+        index(root)
+        assert source([sym], root).endswith("tests: tests/test_auth.py, verify_token at line 1, 5"), source([sym], root)
+        put("src/long.py", "def long_one():\n" + "    x = 1\n" * 120 + "\n\ndef after():\n    pass\n")
+        got = source([{**sym, "path": "src/long.py", "line": 1}], root)
+        assert "(cut, it runs to line 123)" in got and "after" not in got, got[:80]
+        for rel in ("tests/test_auth.py", "src/long.py"):
+            (root / rel).unlink()
+        index(root)
 
         assert {h["kind"] for h in query("tokens billing", root=root)} > {"session"}
         assert {h["kind"] for h in query("tokens billing", root=root, kind="session")} == {"session"}, "one kind only"

@@ -16,6 +16,7 @@ metadata:
   origin: community
   author: YannJY02
   version: "1.0.0"
+disable-model-invocation: true
 ---
 
 # Prompt Optimizer

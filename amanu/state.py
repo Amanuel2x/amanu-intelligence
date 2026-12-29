@@ -238,6 +238,30 @@ def brief(root=".", budget_s: float = 1.5) -> str:
     return f"(This brief is out of date and being refreshed.)\n{text}" if text else ""
 
 
+def checks(root=".") -> str:
+    """How this project runs its tests, read from its own files. Empty when it does not say."""
+    if os.environ.get("AMANU_NO_STATE"):
+        return ""
+    top = _git(Path(root), "rev-parse", "--show-toplevel")
+    root = Path(top) if top else Path(root)
+    found = []
+    try:
+        scripts = json.loads(_read(root / "package.json") or "{}").get("scripts", {})
+        runner = next((r for f, r in (("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"), ("bun.lock", "bun")) if (root / f).exists()), "npm")
+        found += [f"{runner} run {name}" for name in ("test", "typecheck", "lint") if name in scripts and "no test specified" not in scripts[name]]
+    except (ValueError, AttributeError, TypeError):
+        pass
+    m = re.search(r"^(test|check):.*\n((?:\t.*\n?)*)", _read(root / "Makefile"), re.M)
+    if m:
+        # a variable the recipe reads but the file never sets has to be passed
+        need = [v for v in dict.fromkeys(re.findall(r"\$[({](\w+)[)}]", m[2])) if not re.search(rf"^{v}\s*[:?]?=", _read(root / "Makefile"), re.M)]
+        found.append(" ".join([f"make {m[1]}", *(f"{v}=..." for v in need[:2])]) + (f"  (runs {_clean(m[2], 90)})" if need else ""))
+    if re.search(r"\[tool\.pytest|\bpytest\b", _read(root / "pyproject.toml")) or (root / "pytest.ini").exists():
+        found.append("uv run pytest" if (root / "uv.lock").exists() else "pytest")
+    found += [cmd for f, cmd in (("go.mod", "go test ./..."), ("Cargo.toml", "cargo test"), ("test.sh", "bash test.sh")) if (root / f).exists()]
+    return "Checks: " + "; ".join(_clean(c, 140) for c in found[:4]) if found else ""
+
+
 def _session_age_days(root: Path, rel: str) -> float:
     """From a date in the file name (clones reset mtimes), else from mtime."""
     m = re.search(r"\d{4}-\d{2}-\d{2}", Path(rel).name)
@@ -396,6 +420,12 @@ def _self_check() -> None:
         assert "`" not in md and "\x1b" not in md and "x" * 81 not in md, md
         assert excluded() == 1
         assert brief(root) == md
+        assert checks(root) == ""
+        put("package.json", '{"scripts": {"test": "vitest", "build": "x"}}')
+        put("Makefile", "PY = python3\ntest:\n\t$(PY) -m unittest $(T)\n")
+        assert checks(root) == "Checks: npm run test; make test T=... (runs $(PY) -m unittest $(T))", checks(root)
+        put("package.json", "{}\n")
+        (root / "Makefile").unlink()
         report = gc(root)
         assert report["duplicate_notes"] == [["docs/a.md", "docs/b.md"]], report
         assert {x["target"] for x in report["dead_links"]} == {"missing.md", "src/removed.py"}, report

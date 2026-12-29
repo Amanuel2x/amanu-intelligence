@@ -1,6 +1,7 @@
 ---
 name: amanu-watcher
 description: Amanu Intelligence's autonomous lane — set up an autonomous multi-agent watcher system in ANY repository. Headless processes poll GitHub for label-tagged issues and auto-launch Claude Code sessions to work them (one ticket → one PR → exit). Use when someone wants to "set up the agents", "add a test/QA agent", "autonomous agents on this repo", "watcher orchestration", or stand up issue-driven agent automation. Ships generalist coder briefs plus two specialists: Tessy (test author) and Quin (QA verifier). Builds the engine + per-agent configs + go-prompts adapted to the current repo, then hands back a manual-setup checklist for the interactive steps (GitHub auth, Claude login). This is the watcher Amanu Intelligence's `auto` lane relies on.
+disable-model-invocation: true
 ---
 
 # Agent Orchestration Setup

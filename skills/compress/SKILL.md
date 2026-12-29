@@ -1,6 +1,6 @@
 ---
 name: compress
-description: "Save current Claude session as a searchable log with summary + raw conversation, written INSIDE the current project (its own .sessions/ dir). Run before /compact or at end of productive sessions. Adapted from CPR (cpr-compress-preserve-resume). Examples: '/compress', 'save this session', 'compress before I go'."
+description: "Saves this session as a log in the project, before /compact."
 ---
 
 # /compress — Save Session Log (project-scoped)
