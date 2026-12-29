@@ -1,6 +1,6 @@
 {
   "name": "amanu-intelligence",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Workflow layer for any development work in Claude Code. One turn to sharpen the prompt, pick at most 3 skills, send work to the cheapest capable model, and keep context small.",
   "author": {
     "name": "Amanuel"
@@ -12,5 +12,20 @@
     "context",
     "skills",
     "workflow"
-  ]
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "band": {
+      "type": "boolean",
+      "title": "Bar above the prompt",
+      "description": "Shows one line with what cheaper models saved in this project.",
+      "default": true
+    },
+    "openPane": {
+      "type": "boolean",
+      "title": "Open the pane at session start",
+      "description": "Opens the Amanu pane beside the chat. When off, open it with the bar or /amanu-console.",
+      "default": true
+    }
+  }
 }

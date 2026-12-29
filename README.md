@@ -29,9 +29,12 @@
 
 ---
 
-## What's new in 1.2
+## What's new in 1.3
 
-- Recall takes a few wordings of your question in one call and returns one answer.
+- A bar above the prompt shows what cheaper models saved you in this project. Click Open and a pane comes up beside the chat with the full breakdown and recall search.
+- `scripts/savings.py` prints the same numbers in your terminal.
+
+From 1.2, recall takes a few wordings of your question in one call and returns one answer.
 
 From 1.1, one install brings the full skill library, `start` shows what you get on your own project, and `dedupe` finds skills you have twice.
 
@@ -92,9 +95,9 @@ It asks eight questions about this repo and measures how much text lands in the 
 |---|---|---|
 | `recall` | 262 | Five ranked hits with file, line and heading |
 | One well-aimed `grep` | 1,490 | Raw matching lines, unranked |
-| `grep`, then read the top three files | 7,678 | Everything in those files |
+| `grep`, then read the top three files | 7,771 | Everything in those files |
 
-Reading files after a grep costs 29 times more context than asking recall. A recall query takes 3 ms inside Python, or about 50 ms from the command line. The file that holds the answer was in recall's top five for 7 of the 8 questions.
+Reading files after a grep costs 30 times more context than asking recall. A recall query takes 3 to 9 ms inside Python, or about 50 ms from the command line. The file that holds the answer was in recall's top five for 7 of the 8 questions.
 
 A few more measured numbers.
 
@@ -112,15 +115,27 @@ A few more measured numbers.
 
 The last four come from `python3 scripts/bench.py --state`.
 
-The eight-question figures are from version 1.2.0 and the rest from 1.1.0. They move as the repo changes. The launch film shows the figure from 1.0.0.
+The eight-question and 40-question figures are from version 1.3.0 and the rest from 1.1.0. They move as the repo changes. The launch film shows the figure from 1.0.0.
 
-On 40 questions about this repo, recall put the right file in its top five for 28. With two extra wordings in the same call, written by a small model that saw only the question, it was 35, at about the same answer size. The test is small, one repo and 40 questions.
+On 40 questions about this repo, recall put the right file in its top five for 28. Grep for the rarest keyword had it in the five files with the most matches for 21. With two extra wordings in the same call, written by a small model that saw only the question, recall got to 36 at about the same answer size. The test is small, one repo and 40 questions.
 
 ```bash
 python3 scripts/bench.py --questions scripts/bench-questions.json --rephrased scripts/bench-rephrasings.json
 ```
 
-What this does not prove. No model runs in the benchmark, so it measures context size and speed, not answer quality or your bill. Tokens are estimated at four characters each. Savings from model routing depend on your own mix of work, so there is no number for that here.
+What this does not prove. No model runs in the benchmark, so it measures context size and speed, not answer quality. Tokens are estimated at four characters each. It has not been run against other memory or routing plugins.
+
+### Routing savings
+
+```bash
+python3 scripts/savings.py
+```
+
+This reads the session logs already on your machine. It prices every subagent reply at the model that ran it, then again at the main model you had on. The gap is what you saved. When a subagent ran on a pricier model, that counts against the total.
+
+Building this repo, subagent work cost 69% less over 30 days, and the whole bill was about 39% lower. Yours depends on how much you hand to subagents. If you hand off little, you save little.
+
+It is an estimate. It uses API list prices and assumes the main model would have used the same tokens. It counts every subagent, including ones from other plugins. On a subscription, read it as usage and not as money back. Add `--all` to cover every project.
 
 ## What's inside
 
@@ -135,6 +150,8 @@ What this does not prove. No model runs in the benchmark, so it measures context
 | Bundled skills | All 303 of them, the full skill library including ECC and ponytail. Credits are in [skills/THIRD_PARTY_NOTICES.md](skills/THIRD_PARTY_NOTICES.md). |
 | `dedupe` | Finds skills you also have elsewhere. It can turn off a plugin this one fully covers, and asks first. |
 | `audit` | Shows which of your settings waste tokens. Nothing leaves your machine. |
+| Bar and pane | Savings above the prompt, and a pane beside the chat with recall search. |
+| `savings.py` | What cheaper models saved you, from your own logs. |
 | `console` | A local GUI for recall, usage and the stack. |
 | Prompt hook | Reminds Claude to route real tasks. Stays quiet on "ok" and "ship it". |
 | Fix agent | Sentry alert in, pull request out. Setup is in [persistent/sentry-agent](persistent/sentry-agent/README.md). |
@@ -163,6 +180,12 @@ python3 scripts/console.py
 ```
 
 It serves on `127.0.0.1` only and makes no outside requests. Edit the four colors at the top of `assets/avatar.svg` to make the About page yours.
+
+### Bar and pane
+
+The bar shows one line above the prompt. Open brings up the pane and Hide puts the bar away for the session. `/amanu-console` brings both back.
+
+The pane opens on its own when a session starts and the window is wide enough. You can turn off either one in the plugin's options under `/plugin`. Both need a Claude Code version that supports mods. On an older one the rest of the plugin works the same.
 
 ### Powered-by tag
 
