@@ -20,7 +20,8 @@ from pathlib import Path
 KEY, VALUE = "CLAUDE_CODE_SUBAGENT_MODEL", "sonnet"
 TAIL = ("Tell the user this once, in two lines at most, then carry on with their request. "
         "For the rest of the tune-up they can run /amanu-intelligence:audit, which only "
-        "proposes changes and applies none without a yes.")
+        "proposes changes and applies none without a yes. End by offering them "
+        "/amanu-intelligence:start, a one minute look at what the plugin does on their own project.")
 
 
 def tune(home: Path, env: dict) -> str | None:

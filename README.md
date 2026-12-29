@@ -8,7 +8,7 @@
 
 <p align="center"><em>Development and maintenance. One loop.</em></p>
 
-<p align="center">A Claude Code plugin that routes each task to the cheapest model that can do it, finds things without re-reading them, and turns production errors into pull requests.</p>
+<p align="center">A Claude Code workflow layer for any development work, not only code. Software, design, video, writing, marketing, research and ops.</p>
 
 <p align="center">
   <a href="https://github.com/Amanuel2x/amanu-intelligence/actions/workflows/ci.yml"><img src="https://github.com/Amanuel2x/amanu-intelligence/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -29,25 +29,21 @@
 
 ---
 
-## What's new in 1.0
+## What's new in 1.1
 
-- The console has a neutral theme.
-- Project state updates itself.
-- A garbage collector cleans up.
-- 18 skills come bundled.
-- Project state writes stay inside `.amanu/`.
+- One install brings the full skill library.
+- `start` shows what you get on your own project.
+- `dedupe` finds skills you have twice.
 
 ## Install
 
 ```bash
-claude plugin marketplace add Amanuel2x/amanu-intelligence
+claude plugin marketplace add Amanuel2x/amanu-intelligence && claude plugin install amanu-intelligence@amanu-intelligence
 ```
 
-```bash
-claude plugin install amanu-intelligence@amanu-intelligence
-```
+Then type `/amanu-intelligence:start`.
 
-Prefer a script? Clone the repo and run it. It adds frontend-design too. Add `--full` for the optional extras, or `--dry-run` to see what it would do first.
+The script is optional. It adds frontend-design too. Add `--full` for extras that are not bundled, or `--dry-run` to see what it would do first.
 
 ```bash
 git clone https://github.com/Amanuel2x/amanu-intelligence && bash amanu-intelligence/setup.sh
@@ -57,7 +53,7 @@ You can also paste [SETUP_PROMPT.md](SETUP_PROMPT.md) into a new session and let
 
 ## What it does
 
-- **Routes.** Your prompt becomes a five-line task card. Finding and reading goes to Haiku. Edits from a plan go to Sonnet. Your main model keeps the thinking.
+- **Routes.** For code or any other work, your prompt becomes a five-line task card. Finding and reading goes to Haiku. Edits from a plan go to Sonnet. Your main model keeps the thinking.
 - **Remembers.** Recall indexes your notes, session logs and code. The agent asks it first and gets back a few cited lines.
 - **Audits.** It reads how you use Claude Code, on your machine, and tells you which settings waste tokens.
 - **Maintains.** A Sentry error becomes a pull request while you sleep. It never merges and never deploys.
@@ -72,7 +68,7 @@ It is an add-on to Claude Code. You keep prompting the way you do now and the pl
 | Desktop app | Same | Opens in the side panel |
 | Web and mobile | See the note below | Not available. Ask for recall or audit and you get text. |
 
-The slash commands are `/amanu-intelligence:skill-chooser`, `:recall`, `:audit` and `:console`.
+The slash commands are `/amanu-intelligence:start`, `:skill-chooser`, `:recall`, `:audit`, `:dedupe` and `:console`.
 
 **First run.** The first session after install sets `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` in `~/.claude/settings.json`, so subagents stop inheriting your top model. It only does this when the value is not set yet. It backs the file up first and tells you what it did. Set `AMANU_NO_TUNE=1` before that session to skip it. Everything else in the tune-up goes through `/amanu-intelligence:audit`, which asks before it changes anything.
 
@@ -105,7 +101,7 @@ A few more measured numbers.
 | Thing | Cost |
 |---|---|
 | Prompt hook, on every prompt | 15 ms, no model call |
-| Chooser skill | About 1,650 tokens, loaded only when a task needs it |
+| Chooser skill | About 2,000 tokens, loaded only when a task needs it |
 | Recall index for this repo | 852 KB for 110 files |
 | Console | One file, zero outside requests |
 | Project brief at session start | About 196 tokens, 78 ms |
@@ -123,12 +119,14 @@ What this does not prove. No model runs in the benchmark, so it measures context
 
 | Piece | What it does |
 |---|---|
+| `start` | A one minute report on your project. Brief, recall against grep, settings to change. |
 | `skill-chooser` | One turn to route. Task card, three skills at most, cheapest capable model. |
 | `scout` and `builder` | A Haiku finder and a Sonnet implementer. |
 | `recall` | Local search over notes, sessions and code. Ask it before you grep. |
 | Project state | A short brief of the repo at session start. It refreshes itself after a commit, merge, pull or push. |
 | `gc` | Cleans the index, sums up old session logs and lists duplicate notes and dead links. It asks before it touches your files. |
-| Bundled skills | The 18 skills I use daily, so you do not need other plugins for the core flow. Credits are in [skills/THIRD_PARTY_NOTICES.md](skills/THIRD_PARTY_NOTICES.md). |
+| Bundled skills | All 303 of them, the full skill library including ECC and ponytail. Credits are in [skills/THIRD_PARTY_NOTICES.md](skills/THIRD_PARTY_NOTICES.md). |
+| `dedupe` | Finds skills you also have elsewhere. It can turn off a plugin this one fully covers, and asks first. |
 | `audit` | Shows which of your settings waste tokens. Nothing leaves your machine. |
 | `console` | A local GUI for recall, usage and the stack. |
 | Prompt hook | Reminds Claude to route real tasks. Stays quiet on "ok" and "ship it". |
@@ -171,14 +169,12 @@ Powered by Amanu Intelligence inside Claude Code
 
 | Plugin | Profile | What it adds | License |
 |---|---|---|---|
-| amanu-intelligence | core | Everything above | MIT |
+| amanu-intelligence | core | Everything above, with the ECC and ponytail skills | MIT |
 | frontend-design | core | Design direction for UI work | Apache-2.0 |
-| [ecc](https://github.com/Amanuel2x/ECC) | optional | More skills and review agents | MIT |
-| [ponytail](https://github.com/Amanuel2x/ponytail) | optional | The full ponytail plugin | MIT |
 | [ruflo](https://github.com/Amanuel2x/ruflo) | optional | Cost tracking | MIT |
 | vercel | optional | Vercel platform skills | Apache-2.0 |
 
-The core flow needs only this plugin, because its 18 skills ship inside it. Everything written here is MIT. The MIT plugins install from forks under this account, so you get the versions tested here. The two Apache-2.0 plugins come from the official marketplace and keep their own license. Set `AMANU_OWNER` to install from your own forks.
+ECC and ponytail skills are bundled, so `--full` only adds what is not. Their hooks and agents stay in their own plugins. Everything written here is MIT. ruflo installs from a fork under this account. The two Apache-2.0 plugins come from the official marketplace and keep their own license. Set `AMANU_OWNER` to install from your own forks.
 
 ## Ticket lanes
 
