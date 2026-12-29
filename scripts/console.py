@@ -52,7 +52,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def do_GET(self):
         # A foreign Host header means DNS rebinding: a web page trying to read local notes.
@@ -78,6 +79,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps({"error": f"{type(e).__name__}: {e}"})
         self.send(200, "application/json", body.encode())
 
+    do_HEAD = do_GET
+
     def log_message(self, *args):
         pass  # queries are private; don't echo them to the terminal
 
@@ -92,18 +95,20 @@ def self_check():
     server = serve(0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    def get(path):
+    def get(path, method="GET"):
         conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=60)
-        conn.request("GET", path)  # sent verbatim, so "../" reaches the server
+        conn.request(method, path)  # sent verbatim, so "../" reaches the server
         res = conn.getresponse()
         return res.status, res.read()
 
     paths = ["/", "/api/audit", "/assets/avatar.svg", "/../README.md", "/assets/../setup.sh"]
     results = [get(p) for p in paths]
+    head = [get(p, "HEAD") for p in ("/", "/../README.md")]
     server.shutdown()
     server.server_close()
     codes = [status for status, _ in results]
     assert codes == [200, 200, 200, 404, 404], codes
+    assert head == [(200, b""), (404, b"")], head
     assert "prompts" in json.loads(results[1][1]), results[1][1][:200]
     now = time.time() * 1000
     days = audit.by_day([{"timestamp": now}, {"timestamp": now}, {"timestamp": now - 100 * 86400000}, {}])

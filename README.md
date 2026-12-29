@@ -1,6 +1,6 @@
 <!-- amanu-ascii-logo -->
 <p align="center">
-  <a href="assets/launch.mp4"><img src="assets/launch.gif" width="720" alt="A question goes to recall and the answer comes back in 29 times less context than grep and read."></a><br>
+  <a href="assets/launch.mp4"><img src="assets/launch.gif" width="720" alt="A question goes to recall and the answer comes back in a fraction of the context that grep and read would use."></a><br>
   <sub><a href="assets/launch.mp4">Watch the 72 second launch film</a></sub>
 </p>
 
@@ -95,10 +95,10 @@ It asks eight questions about this repo and measures how much text lands in the 
 | How the agent looks it up | Tokens per lookup | What comes back |
 |---|---|---|
 | `recall` | 266 | Five ranked hits with file, line and heading |
-| One well-aimed `grep` | 288 | Raw matching lines, unranked |
-| `grep`, then read the top three files | 7,740 | Everything in those files |
+| One well-aimed `grep` | 417 | Raw matching lines, unranked |
+| `grep`, then read the top three files | 6,443 | Everything in those files |
 
-Reading files after a grep costs 29 times more context than asking recall. A recall query takes 2 ms inside Python, or about 50 ms from the command line. The file that holds the answer was in recall's top five for 7 of the 8 questions.
+Reading files after a grep costs 24 times more context than asking recall. A recall query takes 3 ms inside Python, or about 50 ms from the command line. The file that holds the answer was in recall's top five for 6 of the 8 questions.
 
 A few more measured numbers.
 
@@ -106,14 +106,16 @@ A few more measured numbers.
 |---|---|
 | Prompt hook, on every prompt | 15 ms, no model call |
 | Chooser skill | About 1,650 tokens, loaded only when a task needs it |
-| Recall index for this repo | 414 KB for 75 files |
+| Recall index for this repo | 852 KB for 110 files |
 | Console | One file, zero outside requests |
-| Project brief at session start | About 240 tokens, 75 ms |
-| Refresh after a commit or merge | 65 ms, in the background |
-| Full index of this repo | 100 ms for 147 files |
+| Project brief at session start | About 196 tokens, 78 ms |
+| Refresh after a commit or merge | 81 ms, in the background |
+| Full index of this repo | 130 ms for 181 files |
 | Hook on each shell command | 18 ms |
 
 The last four come from `python3 scripts/bench.py --state`.
+
+These numbers were measured on this repo at version 1.0.2 and move as the repo changes. The launch film shows the figure from 1.0.0.
 
 What this does not prove. No model runs in the benchmark, so it measures context size and speed, not answer quality or your bill. Tokens are estimated at four characters each. Savings from model routing depend on your own mix of work, so there is no number for that here.
 

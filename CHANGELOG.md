@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.2
+
+- The README benchmark numbers were measured again on the current repo.
+- `setup.sh` now stops with an error when this plugin fails to install. Optional extras that fail are listed at the end.
+- `setup.sh --help` prints how to use it.
+- Copy buttons in the console work in the desktop app's browser pane. If copying is blocked, the text is shown so you can copy it by hand.
+- The avatar's alt text now describes what you can see.
+- The console answers HEAD requests.
+- Fixed a file path in a test comment.
+
 ## 1.0.1
 
 - The launch film has a new voiceover, made with OmniVoice through the VoiceStudio app. The picture and effects are the same.
