@@ -3,7 +3,7 @@ import sys,time,random,threading,concurrent.futures as cf
 from swe_lib import *
 label,n,reps,model,*arms=sys.argv[1:]; arms=dict(a.split("=",1) for a in arms); lock=threading.Lock()
 for k in [k for k in os.environ if k.startswith(("AMANU_","GATEGUARD","ECC_","CLAUDE_CODE_SUBAGENT"))]: del os.environ[k]
-ids=sorted(l.split()[0] for l in open(B+"/swe-valid.txt") if l.rstrip().endswith(" ok")); random.Random(55).shuffle(ids); a,_,b=n.partition(":"); ids=ids[int(a):int(b)]
+ids=sorted(l.split()[0] for l in open(B+"/"+os.environ.get("TASKS","swe-valid.txt")) if l.rstrip().endswith(" ok")); random.Random(55).shuffle(ids); a,_,b=n.partition(":"); ids=ids[int(a):int(b)]
 TOOLS=["Bash","Read","Edit","Write","Grep","Glob","Agent","Skill","mcp__amanu-intelligence__recall"]
 def go(x):
     n,i,arm=x; t=ALL[i]; d=f"{B}/runs/{label}-{arm}-{i}-{n}"; checkout(t,d); extra=[]

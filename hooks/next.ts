@@ -8,7 +8,7 @@ export const NO_WORK: Work = { changed: [], untested: [], tests: '' }
 /** How full the context is, in percent, before compacting is offered. */
 const FULL = 70
 
-const RUNS_TESTS = /(?:^|[;&|(]|\s)(?:(?:npm|pnpm|yarn|bun|deno|go|cargo|make|mvn|swift|dotnet|flutter)\s+(?:run\s+)?test\b|(?:python3?\s+-m\s+)?(?:pytest|unittest)\b|(?:npx\s+)?(?:vitest|jest|rspec|phpunit|playwright\s+test)\b|(?:bash|sh|zsh)\s+\S*test\S*\.sh|\.\/\S*test\S*\.sh|claude\s+plugin\s+test\b)/
+const RUNS_TESTS = /(?:^|[;&|(]|\s)(?:(?:npm|pnpm|yarn|bun|deno|go|cargo|make|mvn|swift|dotnet|flutter)\s+(?:run\s+)?test\b|(?:python3?\s+-m\s+)?(?:pytest|unittest)\b|(?:npx\s+)?(?:vitest|jest|rspec|phpunit|playwright\s+test)\b|(?:python3?\s+|\.\/)\S*(?:bin\/test|run_?tests?\.py)\b|(?:bash|sh|zsh)\s+\S*test\S*\.sh|\.\/\S*test\S*\.sh|claude\s+plugin\s+test\b)/
 const FAILED = /\b[1-9]\d* (?:failed|failing|failures?)\b|^\s*[1-9]\d* fail\b|# fail [1-9]|^(?:--- )?FAIL(?:ED)?\b|test result: FAILED/m
 
 /** The work so far, after one more call that ran. */

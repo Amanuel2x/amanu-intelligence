@@ -80,6 +80,8 @@ Each run cost 22% less than with no plugin, and that gap is larger than the nois
 
 Here it ties with ponytail and with no plugin. The gaps are too small to call. It does cost less than 1.7.0 and ECC.
 
+I also tried a rule that told Claude to stop once its tests pass. On 60 other SWE-bench tasks, four runs each, it cost 11% less than ponytail and took 40% less time. A blind review scored its code lower than ponytail's, so I left it out. The numbers are in [bench/](bench/README.md#a-rule-that-did-not-ship).
+
 I built the first set and the plugin, so treat it as my own test. The SWE-bench part is not an official score. The scripts and every run are in [bench/](bench/README.md).
 
 ## The bar and the pane

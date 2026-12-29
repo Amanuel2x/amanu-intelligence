@@ -1,6 +1,6 @@
 {
   "name": "amanu-intelligence",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Workflow layer for any development work in Claude Code. One turn to sharpen the prompt, pick at most 3 skills, send work to the cheapest capable model, and keep context small.",
   "author": {
     "name": "Amanuel"

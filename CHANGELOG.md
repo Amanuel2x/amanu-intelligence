@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.1
+
+- The bar sees Django and SymPy test runs, such as `python tests/runtests.py` and `python bin/test`. It kept saying Test it after they passed.
+- Reading a test runner with `cat` or `git diff` does not count as running it.
+- `bench/` has the new SWE-bench runs and a blind code review. A rule that told Claude to stop once tests pass beat ponytail on cost and time, but its code scored lower. It is not in this version.
+
 ## 1.8.0
 
 - The bar offers the next thing worth doing. Test it when files changed and no test has run, Fix it when tests failed, Review it when they passed, Compact at 70% context and Where did I leave off in a new session. The Live tab has the same card with Skip.
