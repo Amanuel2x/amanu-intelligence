@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1
+
+- The bar shows the last savings figure for the project from its first draw. In 1.5.0 it showed $0.00 for about a second.
+
 ## 1.5.0
 
 - Recall is a tool Claude calls directly. `scout` has it too. It returns the source of the top symbols with the hits. `recall.py query --source` does the same in the terminal.

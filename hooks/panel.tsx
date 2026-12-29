@@ -140,13 +140,14 @@ async function measure($: EngineInterface): Promise<void> {
   }
 }
 
-/** Puts up the last figure for this project at once. The fresh one replaces it when it lands. */
-async function remember($: EngineInterface): Promise<void> {
+/** This session's figure, or the last one for this project while the fresh one is still being worked out. */
+async function figure($: EngineInterface): Promise<Savings | null> {
+  const fresh = await read($, savings)
+  if (fresh) return fresh
   try {
-    const last = (await $.store.get(`savings ${await $.session.root()}`)) as Savings | undefined
-    if (last) await update($, savings, now => now ?? last)
+    return ((await $.store.get(`savings ${await $.session.root()}`)) as Savings | undefined) ?? null
   } catch {
-    // measure() fills it in
+    return null
   }
 }
 
@@ -260,7 +261,6 @@ export const register: Register = (on, options) => {
     // a reload can leave calls that will never be closed
     await update($, acts, list => list.map(a => (a.calls.length > 0 ? { ...a, calls: [] } : a)))
     measuredAt = await $.clock.now()
-    void remember($)
     void measure($)
     if (options.openPane !== false) void $.ui.open(OPEN)
 
@@ -355,7 +355,7 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (options.band === false || e.props.hasSurvey || (await read($, isHidden))) return next(e)
-    const s = await read($, savings)
+    const s = await figure($)
     const { Box, Button, Text } = $.ui.resolve(e)
     const { Chip } = parts(Box, Button, Text, e.surface === 'terminal')
     const has = s !== null && s.replies > 0
@@ -372,7 +372,7 @@ export const register: Register = (on, options) => {
           {pulse($, e, 8, (await read($, isWorking)) || lead !== undefined)}
           <Box flexShrink={0}>
             <Text color={has && s.saved < 0 ? C.danger : C.amber} weight="bold">
-              {has ? headline(s) : kept >= 500 ? `${k(kept)} tokens saved` : '$0.00 saved'}
+              {has ? headline(s) : kept >= 500 ? `${k(kept)} tokens saved` : s === null ? 'Adding up savings' : '$0.00 saved'}
               {has && <Text color={C.faint} weight="regular"> {s.days}d est.</Text>}
             </Text>
           </Box>
@@ -396,7 +396,7 @@ export const register: Register = (on, options) => {
     const { Box, Button, Input, Text } = $.ui.resolve(e)
     const isTerminal = e.surface === 'terminal'
     const { Chip, Meter, Rule } = parts(Box, Button, Text, isTerminal)
-    const s = await read($, savings)
+    const s = await figure($)
     const has = s !== null && s.replies > 0
 
     if (e.props.placement === 'widget') {
