@@ -29,7 +29,13 @@
 
 ---
 
-## What's new in 1.3
+## What's new in 1.4
+
+- The pane leads with how many tokens stayed out of your main chat, and how full Claude's context is with and without handoffs.
+- Below that is a live view. It shows each job Claude hands off, the model that got it, and every recall search as it happens. Click a row for more.
+- The bar and pane now look like the console.
+
+From 1.3
 
 - A bar above the prompt shows what cheaper models saved you in this project. Click Open and a pane comes up beside the chat with the full breakdown and recall search.
 - `scripts/savings.py` prints the same numbers in your terminal.
@@ -94,7 +100,7 @@ It asks eight questions about this repo and measures how much text lands in the 
 | How the agent looks it up | Tokens per lookup | What comes back |
 |---|---|---|
 | `recall` | 262 | Five ranked hits with file, line and heading |
-| One well-aimed `grep` | 1,490 | Raw matching lines, unranked |
+| One well-aimed `grep` | 1,516 | Raw matching lines, unranked |
 | `grep`, then read the top three files | 7,771 | Everything in those files |
 
 Reading files after a grep costs 30 times more context than asking recall. A recall query takes 3 to 9 ms inside Python, or about 50 ms from the command line. The file that holds the answer was in recall's top five for 7 of the 8 questions.
@@ -150,7 +156,7 @@ It is an estimate. It uses API list prices and assumes the main model would have
 | Bundled skills | All 303 of them, the full skill library including ECC and ponytail. Credits are in [skills/THIRD_PARTY_NOTICES.md](skills/THIRD_PARTY_NOTICES.md). |
 | `dedupe` | Finds skills you also have elsewhere. It can turn off a plugin this one fully covers, and asks first. |
 | `audit` | Shows which of your settings waste tokens. Nothing leaves your machine. |
-| Bar and pane | Savings above the prompt, and a pane beside the chat with recall search. |
+| Bar and pane | What Claude is doing right now, what you saved, and recall search, beside the chat. |
 | `savings.py` | What cheaper models saved you, from your own logs. |
 | `console` | A local GUI for recall, usage and the stack. |
 | Prompt hook | Reminds Claude to route real tasks. Stays quiet on "ok" and "ship it". |
@@ -183,7 +189,9 @@ It serves on `127.0.0.1` only and makes no outside requests. Edit the four color
 
 ### Bar and pane
 
-The bar shows one line above the prompt. Open brings up the pane and Hide puts the bar away for the session. `/amanu-console` brings both back.
+The pane has three tabs. Live follows your session as Claude works. It counts what subagents read, takes off the report they sent back, and shows the rest as tokens kept out of your chat. The figure without handoffs is an estimate, since it assumes your main model would have read the same things. Savings shows what cheaper models saved you. Recall searches your project, and a hit can go straight into your prompt.
+
+The bar shows one line above the prompt. While a subagent works, it names the agent, its model and its job. Open brings up the pane and Hide puts the bar away for the session. `/amanu-console` brings both back.
 
 The pane opens on its own when a session starts and the window is wide enough. You can turn off either one in the plugin's options under `/plugin`. Both need a Claude Code version that supports mods. On an older one the rest of the plugin works the same.
 

@@ -7,7 +7,21 @@ export type Savings = {
   days: number
   routes: Route[]
 }
-export type Hit = { path: string; line: number; kind: string; heading: string }
+export type Hit = { path: string; line: number; kind: string; heading: string; snippet: string }
+export type Tab = 'live' | 'savings' | 'recall'
+/** One thing Claude did: handed work to an agent, asked recall, loaded a skill, or ran a tool. */
+export type Act = {
+  id: string
+  kind: 'agent' | 'recall' | 'skill' | 'grep' | 'tool'
+  name: string
+  detail: string
+  model: string
+  count: number
+  /** Tokens it read that never entered the main chat, less the report it sent back. */
+  kept: number
+  at: number
+  seconds: number | null
+}
 export type Search = { text: string; status: 'idle' | 'busy' | 'done' | 'failed'; hits: Hit[] }
 
 declare module 'claude-code' {
@@ -15,6 +29,11 @@ declare module 'claude-code' {
     'amanu-intelligence': {
       savings: Shaped<Savings | null>
       search: Shaped<Search>
+      tab: Tab
+      acts: Shaped<Act[]>
+      tally: Shaped<Record<string, number>>
+      openAct: string
+      context: Shaped<{ tokens: number; window: number }>
       isHidden: boolean
       isServing: boolean
     }
