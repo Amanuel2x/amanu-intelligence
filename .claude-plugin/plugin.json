@@ -26,6 +26,12 @@
       "title": "Open the pane at session start",
       "description": "Opens the Amanu pane beside the chat. When off, open it with the bar or /amanu-console.",
       "default": true
+    },
+    "recallFirst": {
+      "type": "boolean",
+      "title": "Answer project searches from the index",
+      "description": "The first fuzzy grep after a prompt gets the recall answer. Later ones run as written.",
+      "default": true
     }
   }
 }

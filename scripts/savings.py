@@ -59,12 +59,17 @@ def cost(model, u):
 SEARCH = re.compile(r"(?:^|&&|;)\s*(?:git grep|grep|rg|find)\s")
 
 
-def lookup(name, given):
+def lookup(name, given, root=""):
     """recall, grep, read or None. The same split as describe() in hooks/panel.tsx."""
     command = str(given.get("command")) if name == "Bash" else ""
     if name.endswith("__recall") or re.search(r"""recall\.py["']?\s+query\s""", command):
         return "recall"
     if name in ("Grep", "Glob") or SEARCH.search(command):
+        # a search of some other folder is not one the project index could have answered
+        paths = [str(given.get("path") or "")] if name != "Bash" else re.findall(r"(?<=\s)[\"']?([~/][^\s\"';|&)]*)", re.sub(r"([\"'])(?![~/])(?:(?!\1).)*\1", " ", command))
+        paths = [os.path.expanduser(p) for p in paths if p[:1] in ("~", "/") and not p.startswith("/dev/")]
+        if root and paths and not any((p.rstrip("/") + "/").startswith(root.rstrip("/") + "/") for p in paths):
+            return None
         return "grep"
     return "read" if name == "Read" else None
 
@@ -85,11 +90,13 @@ def outputs(path, since):
                     when = datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00"))
                     for b in r["message"]["content"]:
                         if b.get("type") == "tool_use":
-                            asked[b["id"]] = lookup(b["name"], b.get("input") or {})
+                            asked[b["id"]] = lookup(b["name"], b.get("input") or {}, r.get("cwd") or "")
                         elif b.get("type") == "tool_result" and b.get("tool_use_id") in asked and when >= since:
                             body = b.get("content") or ""
                             size = len(body) if isinstance(body, str) else sum(len(x.get("text") or "") for x in body)
-                            out[b["tool_use_id"]] = (when, asked[b["tool_use_id"]], size / 4)
+                            text = body if isinstance(body, str) else "".join(x.get("text") or "" for x in body)
+                            kind = "recall" if text.startswith("Answered from the project index") else asked[b["tool_use_id"]]
+                            out[b["tool_use_id"]] = (when, kind, size / 4)
                 except (ValueError, KeyError, TypeError, AttributeError):
                     continue
     except OSError:
@@ -312,6 +319,7 @@ def self_check():
     line = curve([(now, 1, 4), (now - timedelta(hours=1), 2, 2)], 10)
     assert len(line) == 11 and line[0][1:] == [2, 2] and line[5][1:] == [2, 2] and line[-1][1:] == [3, 6] and not curve([]), line
     assert [lookup(*x) for x in (("Bash", {"command": "ls | grep x"}), ("Bash", {"command": "cd a && rg x"}), ("Read", {}), ("mcp__a__recall", {}))] == [None, "grep", "read", "recall"]
+    assert lookup("Bash", {"command": "grep -n x /b/c.ts"}, "/a") is None and lookup("Bash", {"command": "cd /a/b && grep -rn x ."}, "/a") == "grep"
     with tempfile.TemporaryDirectory() as d:
         log = os.path.join(d, "a.jsonl")
         at = now.isoformat()

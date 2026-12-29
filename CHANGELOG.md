@@ -2,6 +2,8 @@
 
 ## 1.6.0
 
+- The first fuzzy grep after a prompt gets the recall answer in its place, and says so. Single words, exact names, single files, other folders and every later grep run as written. Turn it off with the `recallFirst` option.
+- The search count leaves out greps of other folders, which the index could not answer.
 - The Recall tab suggests names as you type and shows which part it is offering, the kind of thing it is and the file it is in. Suggestions come from a list held in memory, so a keystroke starts no process.
 - An empty field shows your recent searches, with Clear, and what Claude searched for most.
 - All, Code, Notes and Sessions narrow the search. `recall.py query --kind` does the same in the terminal.

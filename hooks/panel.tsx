@@ -5,6 +5,7 @@ import type { Elements, ElementTable, EngineInterface, Register } from 'claude-c
 
 import type { Audit, Usage as Habits, Act, Hit, Lookups, Packed, Past, Savings, Scope, Search, Tab } from '../types'
 import { k, usd } from './format'
+import { sought } from './lookup'
 
 const PANE = 'amanu'
 const PORT = '4747'
@@ -112,7 +113,7 @@ async function begin($: EngineInterface, id: string, tool: string, agentId: stri
 /** Closes the call. `output` is undefined for one that was refused or failed to run, which did no work. */
 async function finish($: EngineInterface, id: string, tool: string, agentId: string | undefined, input: Record<string, unknown>, output: string | undefined) {
   try {
-    const { kind } = describe(tool, input)
+    const kind = output?.startsWith(FROM_INDEX) ? 'recall' : describe(tool, input).kind
     const owner = agentId === undefined ? undefined : (await read($, acts)).find(a => a.id === agentId)
     const model = owner?.model ?? short(await $.session.model())
     const kept = owner && output !== undefined ? output.length / 4 : 0 // four characters a token, as in scripts/bench.py
@@ -122,9 +123,10 @@ async function finish($: EngineInterface, id: string, tool: string, agentId: str
       if (a.id === owner?.id) return [{ ...a, now: '', kept: a.kept + kept, count: a.count + (output === undefined ? 0 : 1) }]
       if (!a.calls.includes(id)) return [a]
       if (output === undefined && a.count === 1) return []
-      return [{ ...a, model, found: kind === 'recall' || kind === 'grep' ? lines : null, spots, count: a.count - (output === undefined ? 1 : 0), calls: a.calls.filter(c => c !== id) }]
+      return [{ ...a, kind: a.kind === 'grep' ? kind : a.kind, name: a.kind === 'grep' && kind === 'recall' ? 'recall' : a.name, model, found: kind === 'recall' || kind === 'grep' ? lines : null, spots, count: a.count - (output === undefined ? 1 : 0), calls: a.calls.filter(c => c !== id) }]
     }))
-    const as = tool === 'Read' ? 'read' : kind
+    const isElsewhere = kind === 'grep' && sought(tool, input, await $.session.root())?.isElsewhere === true
+    const as = tool === 'Read' ? 'read' : isElsewhere ? 'elsewhere' : kind
     if (output !== undefined) await update($, tally, t => ({ ...t, '#kept': (t['#kept'] ?? 0) + kept, [`#${as}`]: (t[`#${as}`] ?? 0) + 1, [`#${as}Out`]: (t[`#${as}Out`] ?? 0) + output.length / 4 }))
   } catch {
     // the row stays open until the turn ends
@@ -475,9 +477,12 @@ function parts(Box: Table['Box'], Button: Table['Button'], Text: Table['Text'], 
 // Prompts that ask for something in the project to be found
 const LOOKUP = /\b(where|which (file|function|part)|how (does|do|is|are)|find|look (for|up|at|into)|search|locate|what (does|handles|calls))\b/i
 
+const FROM_INDEX = 'Answered from the project index'
+
 export const register: Register = (on, options) => {
   let measuredAt = 0
   let greps = 0 // main-chat searches by grep since recall was last used
+  const asked = new Set<string>() // who has had an index answer since the last prompt, by agent id. After it, grep runs as written.
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'amanu-console', description: 'Open the savings pane beside the chat' })
@@ -537,6 +542,7 @@ export const register: Register = (on, options) => {
   })
 
   on('prompt.submit', async ($, e, next) => {
+    asked.clear()
     const extra: string[] = []
     // only what the person typed, not a notification or another agent's message
     if (!e.isMeta && ['composer', 'bridge', 'sdk', 'unclassified'].includes(e.origin.kind)) {
@@ -582,9 +588,13 @@ export const register: Register = (on, options) => {
       if (ran.deny === undefined) {
         output = ran.text ?? ''
         const { kind } = describe(e.tool, input)
-        if (kind === 'recall') greps = 0
+        const isAnswered = output.startsWith(FROM_INDEX)
+        if (kind === 'recall') {
+          greps = 0
+          asked.add(e.agentId ?? '')
+        }
         // Said after the first grep and then every sixth, so it steers without nagging
-        if (kind === 'grep' && e.agentId === undefined && ran.isError === undefined && ++greps % 6 === 1) {
+        if (kind === 'grep' && !isAnswered && !sought(e.tool, input, await $.session.root())?.isElsewhere && e.agentId === undefined && ran.isError === undefined && ++greps % 6 === 1) {
           return { ...ran, context: [...(ran.context ?? []), `This project has a search index. For "where is" and "how does" lookups call ${RECALL}, which answers in one call with the source. Keep grep for an exact string or every occurrence.`] }
         }
         if (e.tool === 'SetGoal' && !ran.isError) void update($, goal, () => clip(input.condition))
@@ -594,6 +604,28 @@ export const register: Register = (on, options) => {
     } finally {
       void begun.then(() => finish($, e.tool_use_id, e.tool, e.agentId, input, output))
     }
+  })
+
+  // The first fuzzy search after a prompt gets the index's answer, unless recall already ran. It comes after the
+  // permission check and says what it is. Later searches narrow that answer down, so they run as written.
+  on('tool.run', async ($, e, next) => {
+    const tool: string = e.tool
+    if (options.recallFirst === false || (tool !== 'Grep' && tool !== 'Bash')) return next(e)
+    const input = e as unknown as Record<string, unknown>
+    const words = sought(tool, input, await $.session.root())?.words ?? ''
+    const who = e.agentId ?? ''
+    if (!words || asked.has(who)) return next(e)
+    asked.add(who)
+    const ran = await $.process.run(['python3', `${$.plugin.root}/amanu/recall.py`, 'query', '--source', '--root', await $.session.root(), '--', words])
+    const found = ran.stdout.trim()
+    if (ran.exitCode !== 0 || !/^\S+:\d+ \[/m.test(found)) return next(e)
+    greps = 0
+    const text = `${FROM_INDEX} by the amanu-intelligence plugin. grep did not run. These are the best matches for "${words}", not every match. If they do not hold the answer, search again and grep runs as written.\n\n${found}`
+    const result = tool === 'Bash'
+      ? { stdout: text, stderr: '', interrupted: false }
+      : { mode: 'content', numFiles: 0, filenames: [], content: text, numLines: text.split('\n').length }
+
+    return { result, content: [{ type: 'text', text }] } as never
   })
 
   // tool.run comes after the permission check, so the person's own rules still decide

@@ -1,3 +1,4 @@
+import { sought } from './lookup'
 import { expect, test } from 'claude-code/testing'
 
 const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
@@ -74,7 +75,7 @@ function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = [], hel
   on('process.run', (_, e) => {
     ran.push([...e.argv])
     const out = e.argv.some(a => a.endsWith('savings.py')) ? log : e.argv.includes('--json') && e.argv.some(a => a.endsWith('audit.py')) ? AUDIT : e.argv.includes('titles') ? TITLES : e.argv.includes('blocks') ? [{ spot: 'amanu/recall.py:198', text: '--- amanu/recall.py:198-200\n198\tdef rrf(' }] : HITS
-    return { value: { exitCode: out === null ? 1 : 0, stdout: JSON.stringify(out), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    return { value: { exitCode: out === null ? 1 : 0, stdout: e.argv.includes('--source') ? 'src/a.ts:4 [code] cap' : JSON.stringify(out), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
@@ -356,4 +357,33 @@ test('Usage and About draw on every surface and lead to the agent setup', async 
     await ui.unmount()
   }
   expect(ran.filter(argv => argv.some(a => a.endsWith('audit.py'))).length).toBe(1) // one count, not one per visit
+})
+
+test('only a fuzzy search of this project goes to the index', () => {
+  const bash = (command: string) => sought('Bash', { command }, '/p')
+  expect(sought('Grep', { pattern: '(?i)daily.{0,20}(cap|limit)' }, '/p')?.words).toBe('daily cap limit')
+  expect(bash('grep -rniE "daily.*(cap|limit)" src | head -20')?.words).toBe('daily cap limit')
+  expect(bash('cd /p/src && rg "retry policy"')?.words).toBe('retry policy')
+  for (const command of ['grep -rn "RUNS_PER_DAY" .', 'grep -rn deprecated .', 'grep -n "daily cap" src/a.ts', 'grep -rc "daily cap" .', 'npm test && grep -rn "daily cap" .', 'grep -rn "daily cap" . && rm x']) {
+    expect(bash(command)?.words ?? '').toBe('')
+  }
+  expect(sought('Grep', { pattern: 'daily cap', path: 'src/a.ts' }, '/p')?.words).toBe('')
+  expect(bash('grep -rn "daily cap" /other/place')).toEqual({ words: '', isElsewhere: true })
+  expect(bash('ls | grep x')).toBeNull()
+  expect(sought('Grep', { pattern: 'main_model|at_main|would' }, '/p')?.words).toBe('') // code names are grep's
+})
+
+test('the first fuzzy grep is answered from the index and the next one runs', async ($, on) => {
+  engine(on, LOG)
+  let ran = 0
+  on('tool.run', async () => { ran++; return { result: 'x' } as never })
+  await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
+  const grep = { tool: 'Grep', pattern: 'daily (cap|limit)' } as never
+  const first = await $.tool.call(grep)
+  expect(JSON.stringify(first)).toContain('Answered from the project index')
+  expect(ran).toBe(0)
+  await $.tool.call(grep)
+  expect(ran).toBe(1)
+  await $.tool.call({ tool: 'Grep', pattern: 'RUNS_PER_DAY' } as never)
+  expect(ran).toBe(2)
 })
