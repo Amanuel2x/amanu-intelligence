@@ -19,6 +19,12 @@ export type Act = {
   count: number
   /** Tokens it read that never entered the main chat, less the report it sent back. */
   kept: number
+  /** Hits from recall, or lines from a grep. */
+  found: number | null
+  /** Calls still running, by id. An agent uses `seconds` instead. */
+  calls: string[]
+  /** What an agent is doing right now. */
+  now: string
   at: number
   seconds: number | null
 }
@@ -34,6 +40,8 @@ declare module 'claude-code' {
       tally: Shaped<Record<string, number>>
       openAct: string
       context: Shaped<{ tokens: number; window: number }>
+      goal: string
+      isWorking: boolean
       isHidden: boolean
       isServing: boolean
     }

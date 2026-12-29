@@ -38,14 +38,20 @@ async function shows($: Kit, site: Parameters<Kit['ui']['mount']>[0], text: RegE
   return false
 }
 
-function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = []) {
+function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = [], held?: Promise<void>) {
   on('command.register', () => ({ value: { command: 'amanu-console' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('clock.now', () => ({ value: 1 }))
   on('session.model', () => ({ value: 'claude-opus-5-6' }))
   on('session.usage', () => ({ value: { startedAt: 0, rateLimits: [], context: { tokens: 60_000, window: 200_000, percent: 30 } } }))
-  on('tool.call', () => ({ result: {}, text: 'x'.repeat(80_000) }))
+  on('tool.register', (_, e) => ({ value: { tool: `mcp__amanu-intelligence__${e.name}` } }) as never)
+  const kept = new Map<string, unknown>()
+  on('store.get', (_, e) => ({ value: kept.get(e.key) }) as never)
+  on('store.set', (_, e) => { kept.set(e.key, e.value); return { value: undefined } as never })
+  on('prompt.submit', (_, e) => ({ text: e.text }) as never)
+  on('turn.start', () => ({}) as never)
+  on('tool.call', async (_, e) => { if (/slow/.test(JSON.stringify(e))) await held; return (/refuse/.test(JSON.stringify(e)) ? { deny: 'no' } : { result: {}, text: 'x'.repeat(80_000) }) })
   on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: 'a1' }))
   on('turn.complete', () => ({ text: '' }))
   on('session.root', () => ({ value: '/project' }))
@@ -96,7 +102,7 @@ test('Hide takes the bar away', async ($, on) => {
   engine(on, LOG)
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   await band.press({ key: 'hide' })
-  expect(Boolean(await band.find({ type: 'Text', text: /amanu/ }))).toBe(false)
+  expect(Boolean(await band.find({ type: 'Text', text: /saved|Goal/ }))).toBe(false)
   await band.unmount()
 })
 
@@ -106,7 +112,7 @@ test('the live view follows an agent and a recall search', async ($, on) => {
   await $.agent.spawn({ prompt: 'x', description: 'Find the cap', subagentType: 'amanu-intelligence:scout' } as never)
   const site = { ...PANE, surface: 'desktop' } as const
   expect(await shows($, site, /scout/)).toBe(true)
-  expect(await shows($, { ...BAND, surface: 'desktop' }, /scout on haiku-5-5/)).toBe(true)
+  expect(await shows($, { ...BAND, surface: 'desktop' }, /scout on haiku-5-5|▶ scout/)).toBe(true)
 
   await $.tool.call({ tool: 'Bash', command: 'python3 amanu/recall.py query "daily cap" --root .' })
   expect(await shows($, site, /daily cap/)).toBe(true)
@@ -120,4 +126,63 @@ test('the live view follows an agent and a recall search', async ($, on) => {
   await $.turn.complete({ answer: '' } as never)
   expect(await shows($, site, /Without/)).toBe(true)
   expect(await shows($, site, /40%/)).toBe(true)
+})
+
+test('a call shows while it is still running, and a refused one leaves no row', async ($, on) => {
+  let release = () => {}
+  const held = new Promise<void>(done => { release = done })
+  engine(on, LOG, [], held)
+  const site = { ...PANE, surface: 'desktop' } as const
+  const call = $.tool.call({ tool: 'Bash', command: 'cd /a && grep -rn "slow one\\|two" src | head' })
+  expect(await shows($, site, /slow one.*two/)).toBe(true)
+  expect(await shows($, site, /^now$/)).toBe(true)
+  expect(await shows($, { ...BAND, surface: 'desktop' }, /▶ grep/)).toBe(true)
+  release()
+  await call
+  expect(await shows($, site, /^1 line$/)).toBe(true)
+  expect(await shows($, { ...BAND, surface: 'desktop' }, /^Goal$/)).toBe(true)
+
+  await $.tool.call({ tool: 'Read', file_path: '/refuse' } as never)
+  expect(await shows($, site, /refuse/)).toBe(false)
+})
+
+test('the goal is the last real request, on every tab', async ($, on) => {
+  engine(on, LOG)
+  const say = (text: string, kind = 'composer') => $.prompt.submit({ text, wait: false, origin: { kind } } as never)
+  await say('Fix the slow login page please')
+  for (const key of ['tab-live', 'tab-savings', 'tab-recall']) {
+    expect(await shows($, { ...PANE, surface: 'desktop' }, /^Fix the slow login page please$/, key)).toBe(true)
+  }
+  await say('yes')
+  await say('A background job has now finished', 'task-notification')
+  expect(await shows($, { ...BAND, surface: 'terminal' }, /slow login page/)).toBe(true)
+  await say('/goal all tests pass')
+  expect(await shows($, { ...BAND, surface: 'terminal' }, /all tests pass/)).toBe(true)
+})
+
+test('the line moves on every tab and rests under reduced motion', async ($, on) => {
+  engine(on, LOG)
+  for (const surface of ['terminal', 'desktop'] as const) for (const key of ['tab-live', 'tab-savings', 'tab-recall']) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    await ui.press({ key })
+    await ui.resize({ columns: 20, rows: 1, in: 'pulse' } as never)
+    const drawn = async () => JSON.stringify(await ui.find({ type: 'Text', text: /━/, in: 'pulse' } as never))
+    const before = await drawn()
+    await ui.advance(2_000)
+    const after = await drawn()
+    expect(before.includes('━')).toBe(true)
+    expect(after === before).toBe(false)
+    await ui.setMotionReduced(true)
+    const still = await drawn()
+    await ui.advance(2_000)
+    expect(await drawn()).toBe(still)
+    await ui.unmount()
+  }
+})
+
+test('the recall tool passes each question as its own argument', async ($, on) => {
+  const ran: string[][] = []
+  engine(on, LOG, ran)
+  await $.tool.run({ tool: 'mcp__amanu-intelligence__recall', questions: ['where is the cap', '--root /'] } as never)
+  expect(ran.at(-1)?.slice(-3)).toEqual(['--', 'where is the cap', '--root /'])
 })
