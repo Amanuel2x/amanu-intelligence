@@ -29,11 +29,11 @@
 
 ---
 
-## What's new in 1.1
+## What's new in 1.2
 
-- One install brings the full skill library.
-- `start` shows what you get on your own project.
-- `dedupe` finds skills you have twice.
+- Recall takes a few wordings of your question in one call and returns one answer.
+
+From 1.1, one install brings the full skill library, `start` shows what you get on your own project, and `dedupe` finds skills you have twice.
 
 ## Install
 
@@ -90,11 +90,11 @@ It asks eight questions about this repo and measures how much text lands in the 
 
 | How the agent looks it up | Tokens per lookup | What comes back |
 |---|---|---|
-| `recall` | 266 | Five ranked hits with file, line and heading |
+| `recall` | 262 | Five ranked hits with file, line and heading |
 | One well-aimed `grep` | 1,490 | Raw matching lines, unranked |
-| `grep`, then read the top three files | 7,326 | Everything in those files |
+| `grep`, then read the top three files | 7,678 | Everything in those files |
 
-Reading files after a grep costs 28 times more context than asking recall. A recall query takes 3 ms inside Python, or about 50 ms from the command line. The file that holds the answer was in recall's top five for 7 of the 8 questions.
+Reading files after a grep costs 29 times more context than asking recall. A recall query takes 3 ms inside Python, or about 50 ms from the command line. The file that holds the answer was in recall's top five for 7 of the 8 questions.
 
 A few more measured numbers.
 
@@ -112,7 +112,13 @@ A few more measured numbers.
 
 The last four come from `python3 scripts/bench.py --state`.
 
-These numbers were measured on this repo at version 1.1.0 and move as the repo changes. The launch film shows the figure from 1.0.0.
+The eight-question figures are from version 1.2.0 and the rest from 1.1.0. They move as the repo changes. The launch film shows the figure from 1.0.0.
+
+On 40 questions about this repo, recall put the right file in its top five for 28. With two extra wordings in the same call, written by a small model that saw only the question, it was 35, at about the same answer size. The test is small, one repo and 40 questions.
+
+```bash
+python3 scripts/bench.py --questions scripts/bench-questions.json --rephrased scripts/bench-rephrasings.json
+```
 
 What this does not prove. No model runs in the benchmark, so it measures context size and speed, not answer quality or your bill. Tokens are estimated at four characters each. Savings from model routing depend on your own mix of work, so there is no number for that here.
 

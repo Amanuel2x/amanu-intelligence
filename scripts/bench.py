@@ -4,6 +4,10 @@
   python3 scripts/bench.py                 # this repo, built-in questions
   python3 scripts/bench.py --root ~/proj "where is auth" "retry policy"
   python3 scripts/bench.py --markdown      # table for a README
+  python3 scripts/bench.py --questions scripts/bench-questions.json
+  python3 scripts/bench.py --questions scripts/bench-questions.json --rephrased scripts/bench-rephrasings.json
+
+A model wrote bench-rephrasings.json from the questions alone, without seeing the repo.
   python3 scripts/bench.py --state         # cost of the project state brief and its hooks
 
 For each question it measures three ways an agent could find the answer:
@@ -14,7 +18,7 @@ Lines are clipped at 200 chars and file reads at 2,000 lines, as agent tools do.
 
 Tokens are estimated as chars / 4. Only context size and latency are measured.
 It does not run a model, so it says nothing about answer quality beyond the
-"found" column, which checks that the expected file is in recall's top five.
+"found" column and the rank line, which check where the expected file lands in recall's top five.
 """
 import argparse
 import json
@@ -75,16 +79,18 @@ def grep(root, q):
     return out, out + read, ms
 
 
-def run(root, questions):
+def run(root, questions, rephrased=None):
     recall.index(root)
     rows = []
     for q, want in questions.items():
         times = []
+        asked = [q, *(rephrased or {}).get(q, [])]
         for _ in range(5):
             t0 = time.perf_counter()
-            hits = recall.query(q, k=5, root=root)
+            hits = recall.query(asked, k=5, root=root)
             times.append((time.perf_counter() - t0) * 1000)
-        found = None if want is None else any(h["path"] == want for h in hits)
+        # rank of the expected file among the top five hits, 0 when absent
+        found = None if want is None else next((i for i, h in enumerate(hits, 1) if h["path"] == want), 0)
         g, gr, gms = grep(root, q)
         rows.append((q, len(recall.render(hits)), statistics.median(times), g, gr, gms, found))
     return rows
@@ -140,6 +146,8 @@ def state_rows(root):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("questions", nargs="*")
+    ap.add_argument("--questions", dest="file", help='JSON list of {"q", "expect"}')
+    ap.add_argument("--rephrased", help="JSON of {question: [other wordings]}, asked in the same recall call")
     ap.add_argument("--root", default=".")
     ap.add_argument("--markdown", action="store_true")
     ap.add_argument("--state", action="store_true")
@@ -155,10 +163,13 @@ def main():
                 print(f"|{'-' * (w0 + 2)}|{'-' * (w1 + 2)}|")
         return
     questions = {q: None for q in a.questions} or DEFAULT
-    rows = run(root, questions)
+    if a.file:
+        questions = {x["q"]: x["expect"] for x in json.loads(Path(a.file).read_text(encoding="utf-8"))}
+    rephrased = json.loads(Path(a.rephrased).read_text(encoding="utf-8")) if a.rephrased else None
+    rows = run(root, questions, rephrased)
 
     head = ["question", "recall tok", "recall ms", "grep tok", "grep+read tok", "found"]
-    body = [[q, tok(r), f"{ms:.0f}", tok(g), tok(gr), {True: "yes", False: "no", None: "-"}[f]]
+    body = [[q, tok(r), f"{ms:.0f}", tok(g), tok(gr), "-" if f is None else "yes" if f else "no"]
             for q, r, ms, g, gr, _, f in rows]
     sep = " | " if a.markdown else "  "
     widths = [max(len(str(x)) for x in col) for col in zip(head, *body)]
@@ -181,7 +192,11 @@ def main():
         print(f"grep output is {g / r:.1f}x the size of recall's answer, "
               f"grep plus reading three files is {gr / r:.0f}x")
     if checked:
-        print(f"expected file in recall's top five: {sum(checked)} of {len(checked)}")
+        n = len(checked)
+        top1, top3 = (sum(0 < f <= k for f in checked) for k in (1, 3))
+        mrr = sum(1 / f for f in checked if f) / n
+        print(f"expected file ranked: top-1 {top1}, top-3 {top3} of {n}, MRR {mrr:.3f}")
+        print(f"expected file in recall's top five: {sum(map(bool, checked))} of {n}")
 
 
 if __name__ == "__main__":
