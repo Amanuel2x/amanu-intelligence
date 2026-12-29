@@ -197,6 +197,24 @@ Made in code with [Remotion](https://www.remotion.dev). Sound effects come from 
 <!-- launch-film-player: replace the link below with the GitHub upload link to show an inline player -->
 [Watch the film](assets/launch.mp4)
 
+## Updates
+
+Auto-update is off by default for plugins like this one. Turn it on once and new versions arrive on their own.
+
+1. Type `/plugin` in Claude Code.
+2. Open Marketplaces and select `amanu-intelligence`.
+3. Turn on auto-update.
+
+Claude Code checks a few minutes into a session. Run `/reload-plugins` to load a new version without a restart. To update by hand, run these.
+
+```bash
+claude plugin marketplace update amanu-intelligence
+```
+
+```bash
+claude plugin update amanu-intelligence@amanu-intelligence
+```
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
