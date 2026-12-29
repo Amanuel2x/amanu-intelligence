@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Recall takes up to four wordings of a question in one call and returns one ranked list at the usual size.
+- The recall skill now asks Claude to send two or three wordings.
+- `scripts/bench.py` can read a question file and a file of extra wordings. It also shows where the right file ranked.
+
 ## 1.1.0
 
 - The full skill library ships inside the plugin, 303 skills with ECC and ponytail included. One install is enough. Only 27 are listed to the model each session. The rest load on demand, so the library adds no standing cost.

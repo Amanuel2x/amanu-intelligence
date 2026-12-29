@@ -8,7 +8,7 @@ mentions) in <root>/.amanu/recall.db. Refreshes itself by mtime before reading.
 Optional embeddings if $AMANU_EMBED_URL points at an Ollama-compatible endpoint.
 
     python3 recall.py index [root]
-    python3 recall.py query "<text>" [-k N] [--root R] [--json] [--budget CHARS]
+    python3 recall.py query "<text>" ["<other wording>" ...] [-k N] [--root R] [--json] [--budget CHARS]
     python3 recall.py neighbors <path> [--root R]
     python3 recall.py stats [--root R]
     python3 recall.py --self-check
@@ -38,6 +38,7 @@ OWN_SKILLS = set("amanu amanu-watcher audit compress console dedupe gc goal pres
                  "skill-chooser start".split())
 MAX_BYTES = 1_000_000
 CHUNK_CHARS = 2000
+PHRASINGS = 4  # most wordings of one question that a query fuses
 
 # ponytail: line regexes, not a parser — keyword-less C/Java methods are missed;
 # tree-sitter (or gitnexus) if symbol recall ever matters more than zero deps.
@@ -283,22 +284,37 @@ def neighbors(path: str, root=".") -> dict:
         return _neighbors(con, rel)
 
 
-def query(q: str, k: int = 5, root=".") -> list[dict]:
-    index(root)
+def _rank(con: sqlite3.Connection, q: str) -> tuple[list[tuple], dict]:
+    """One phrasing: ([(rowid, score)] best first, {rowid: snippet})."""
     words = re.findall(r"\w+", q)
     words = [w for w in words if w.lower() not in _STOP] or words
-    if not words or k < 1:
-        return []
+    if not words:
+        return [], {}
     match = " OR ".join(f'"{w}"' for w in words)  # quoted tokens can't be FTS syntax
+    rows = con.execute(
+        "SELECT rowid, -bm25(chunks, 2.0, 0, 0, 4.0, 1.0, 1.0), snippet(chunks, 4, '', '', '…', 24) "
+        "FROM chunks WHERE chunks MATCH ? ORDER BY 2 DESC LIMIT 50", (match,)).fetchall()
+    ranked = [(r[0], r[1]) for r in rows]
+    vec = _embed(q)
+    if vec:
+        ranked = rrf([i for i, _ in ranked], _nearest(con, vec))
+    return ranked, {r[0]: r[2] for r in rows}
+
+
+def query(q: str | list[str], k: int = 5, root=".") -> list[dict]:
+    """Top k chunks. Several phrasings of one question are each ranked, then fused into one list."""
+    index(root)
+    phrasings = list(dict.fromkeys([q] if isinstance(q, str) else q))[:PHRASINGS]
+    if k < 1:
+        return []
     with closing(_connect(root)) as con:
-        rows = con.execute(
-            "SELECT rowid, -bm25(chunks, 2.0, 0, 0, 4.0, 1.0, 1.0), snippet(chunks, 4, '', '', '…', 24) "
-            "FROM chunks WHERE chunks MATCH ? ORDER BY 2 DESC LIMIT 50", (match,)).fetchall()
-        snippets = {r[0]: r[2] for r in rows}
-        ranked = [(r[0], r[1]) for r in rows]
-        vec = _embed(q)
-        if vec:
-            ranked = rrf([i for i, _ in ranked], _nearest(con, vec))
+        results = [_rank(con, p) for p in phrasings]
+        snippets: dict = {}
+        for _, found in results:
+            for rowid, snippet in found.items():
+                snippets.setdefault(rowid, snippet)  # the earliest phrasing's snippet wins
+        rankings = [r for r, _ in results if r]
+        ranked = rankings[0] if len(rankings) == 1 else rrf(*[[i for i, _ in r] for r in rankings])
         hits = []
         for rowid, score in ranked[:k]:
             path, line, kind, heading, body = con.execute(
@@ -364,6 +380,13 @@ def _self_check() -> None:
         sym = query("verify_token", root=root)[0]
         assert (sym["path"], sym["line"], sym["kind"], sym["heading"]) == ("src/auth.py", 5, "code", "verify_token"), sym
 
+        vague, sharp = "reimbursement window length", "refund days"
+        assert not query(vague, root=root) and query([vague, sharp], root=root)[0]["path"] == "docs/billing.md"
+        assert query([sharp], root=root) == query(sharp, root=root), "one phrasing ranks as before"
+        assert not query(["zzz qqq", "vvv www"], root=root), "all miss"
+        assert query(["zz1", "zz1", "zz2", "zz3", sharp], root=root), "duplicates dropped"
+        assert not query(["zz1", "zz2", "zz3", "zz4", sharp], root=root), "at most four phrasings"
+
         assert "src/auth.py" in neighbors("docs/roadmap.md", root)["out"], "note->code edge"
         assert neighbors("src/auth.py", root)["in"] == ["docs/roadmap.md"]
         assert neighbors("./docs/billing.md", root) == {"out": ["docs/roadmap.md"], "in": ["docs/roadmap.md"]}
@@ -399,7 +422,7 @@ def _self_check() -> None:
 
     assert [i for i, _ in rrf(["a", "b", "c"], ["b", "c", "d"])] == ["b", "c", "a", "d"]
     print("recall self-check OK — ranking, symbol lines, link graph, edit/delete reindex, "
-          "hostile query, budget cap, rank fusion")
+          "hostile query, budget cap, rank fusion, phrasings")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -411,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("index").add_argument("root", nargs="?", default=".")
     qp = sub.add_parser("query")
-    qp.add_argument("text")
+    qp.add_argument("text", nargs="+", help=f"one question, up to {PHRASINGS} wordings of it")
     qp.add_argument("-k", type=int, default=5)
     qp.add_argument("--json", action="store_true")
     qp.add_argument("--budget", type=int, default=1200)

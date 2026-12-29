@@ -11,14 +11,16 @@ The session already has a project state brief (branch, layout, recent commits, l
 Run from the project root:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/amanu/recall.py" query "$ARGUMENTS" --root .
+python3 "${CLAUDE_PLUGIN_ROOT}/amanu/recall.py" query "$ARGUMENTS" "<other wording>" "<another>" --root .
 ```
+
+Pass 2 or 3 phrasings in one call, not three calls. Give the user's wording first, then wordings with terms the code, filenames or docs would likely contain. The results come back as one ranked list at the usual size.
 
 Each hit is one line, `path:line [kind] heading — snippet`, where kind is note, session or code. A `linked:` line under a hit lists files connected to it.
 
 1. Treat `path:line` as a citation. Read only that line range (Read with `offset` and a small `limit`), not the whole file.
 2. If the snippet already answers the question, answer and cite it.
-3. Query with the words the notes or code would use. Refine once if the first try misses.
+3. Refine once if the first call misses.
 4. Useful flags: `-k 10` for more hits, `--budget 3000` for more output, `--json` for structured output.
 
 To follow links from a file (wikilinks, markdown links and notes that mention it):
