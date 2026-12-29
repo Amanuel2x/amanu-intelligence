@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.1
+
+- Recall finds what Claude saved to memory about this project. It never read those notes before. Notes about other projects stay out.
+- Recall leaves out git worktrees that sit beside their main checkout. They filled the results with copies of the same file. Inside a worktree, recall searches that worktree.
+
 ## 1.7.0
 
 - A guard stops a risky call until Claude has looked at what it touches. It checks what Claude ran, so asking again or explaining does not get past it.
