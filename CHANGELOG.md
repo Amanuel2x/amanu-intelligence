@@ -4,6 +4,7 @@
 
 - Recall finds what Claude saved to memory about this project. It never read those notes before. Notes about other projects stay out.
 - Recall leaves out git worktrees that sit beside their main checkout. They filled the results with copies of the same file. Inside a worktree, recall searches that worktree.
+- `/amanu-intelligence:start` finishes its report. It stopped with an error when it compared recall with grep. The tests now run its check.
 
 ## 1.7.0
 
