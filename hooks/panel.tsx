@@ -3,12 +3,12 @@
 import { atom, read, update } from 'claude-code'
 import type { Elements, ElementTable, EngineInterface, Register } from 'claude-code'
 
-import type { Act, Hit, Savings, Search, Tab } from '../types'
+import type { Act, Hit, Past, Savings, Search, Tab } from '../types'
 
 const PANE = 'amanu'
 const PORT = '4747'
 const RECALL = 'mcp__amanu-intelligence__recall'
-const REFRESH_MS = 5 * 60_000
+const REFRESH_MS = 60_000
 // The console's palette, from console-src/src/components/afterglow/theme.css
 const C = {
   bg: '#0c0c0c', surface: '#141414', raised: '#1c1c1c', line: '#262626', strong: '#3a3a3a',
@@ -35,6 +35,9 @@ const tally = atom({ plugin: 'amanu-intelligence', key: 'tally' } as const, NO_T
 const openAct = atom({ plugin: 'amanu-intelligence', key: 'openAct' } as const, '')
 const NO_CONTEXT = { tokens: 0, window: 0 }
 const context = atom({ plugin: 'amanu-intelligence', key: 'context' } as const, NO_CONTEXT, { shape: 'context-1' })
+const NO_PAST: { job: Past[]; search: Past[] } = { job: [], search: [] }
+const past = atom({ plugin: 'amanu-intelligence', key: 'past' } as const, NO_PAST, { shape: 'past-1' })
+const only = atom({ plugin: 'amanu-intelligence', key: 'only' } as const, '' as '' | 'job' | 'search')
 const goal = atom({ plugin: 'amanu-intelligence', key: 'goal' } as const, '')
 const isWorking = atom({ plugin: 'amanu-intelligence', key: 'isWorking' } as const, false)
 const isHidden = atom({ plugin: 'amanu-intelligence', key: 'isHidden' } as const, false)
@@ -119,7 +122,7 @@ async function finish($: EngineInterface, id: string, tool: string, agentId: str
 async function measure($: EngineInterface): Promise<void> {
   try {
     const root = await $.session.root()
-    const ran = await $.process.run(['python3', `${$.plugin.root}/scripts/savings.py`, '--json', '--project', root])
+    const ran = await $.process.run(['python3', `${$.plugin.root}/scripts/savings.py`, '--json', '--recent', '20', '--project', root])
     if (ran.exitCode !== 0) return
     const d = JSON.parse(ran.stdout)
     const next: Savings = {
@@ -128,25 +131,29 @@ async function measure($: EngineInterface): Promise<void> {
       pctOfTotal: d.saved_pct_of_total,
       replies: d.subagent_replies,
       days: d.days,
+      jobs: d.jobs,
+      searches: d.searches,
       routes: Object.entries(d.by_route as Record<string, { paid: number; would: number }>)
         .map(([name, r]) => ({ name, paid: r.paid, saved: r.would - r.paid }))
         .sort((a, b) => b.saved - a.saved)
         .slice(0, 5),
     }
     await update($, savings, () => next)
+    await update($, past, () => d.recent ?? NO_PAST)
     await $.store.set(`savings ${root}`, next)
   } catch {
     // no Python or no logs: the bar and pane say there is nothing to show
   }
 }
 
-/** Puts up the last figure for this project at once. The fresh one replaces it when it lands. */
-async function remember($: EngineInterface): Promise<void> {
+/** This session's figure, or the last one for this project while the fresh one is still being worked out. */
+async function figure($: EngineInterface): Promise<Savings | null> {
+  const fresh = await read($, savings)
+  if (fresh) return fresh
   try {
-    const last = (await $.store.get(`savings ${await $.session.root()}`)) as Savings | undefined
-    if (last) await update($, savings, now => now ?? last)
+    return ((await $.store.get(`savings ${await $.session.root()}`)) as Savings | undefined) ?? null
   } catch {
-    // measure() fills it in
+    return null
   }
 }
 
@@ -260,7 +267,6 @@ export const register: Register = (on, options) => {
     // a reload can leave calls that will never be closed
     await update($, acts, list => list.map(a => (a.calls.length > 0 ? { ...a, calls: [] } : a)))
     measuredAt = await $.clock.now()
-    void remember($)
     void measure($)
     if (options.openPane !== false) void $.ui.open(OPEN)
 
@@ -355,7 +361,7 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (options.band === false || e.props.hasSurvey || (await read($, isHidden))) return next(e)
-    const s = await read($, savings)
+    const s = await figure($)
     const { Box, Button, Text } = $.ui.resolve(e)
     const { Chip } = parts(Box, Button, Text, e.surface === 'terminal')
     const has = s !== null && s.replies > 0
@@ -372,7 +378,7 @@ export const register: Register = (on, options) => {
           {pulse($, e, 8, (await read($, isWorking)) || lead !== undefined)}
           <Box flexShrink={0}>
             <Text color={has && s.saved < 0 ? C.danger : C.amber} weight="bold">
-              {has ? headline(s) : kept >= 500 ? `${k(kept)} tokens saved` : '$0.00 saved'}
+              {has ? headline(s) : kept >= 500 ? `${k(kept)} tokens saved` : s === null ? 'Adding up savings' : '$0.00 saved'}
               {has && <Text color={C.faint} weight="regular"> {s.days}d est.</Text>}
             </Text>
           </Box>
@@ -396,7 +402,7 @@ export const register: Register = (on, options) => {
     const { Box, Button, Input, Text } = $.ui.resolve(e)
     const isTerminal = e.surface === 'terminal'
     const { Chip, Meter, Rule } = parts(Box, Button, Text, isTerminal)
-    const s = await read($, savings)
+    const s = await figure($)
     const has = s !== null && s.replies > 0
 
     if (e.props.placement === 'widget') {
@@ -519,6 +525,66 @@ export const register: Register = (on, options) => {
       </Box>
     )
 
+    const shown = await read($, only)
+    const before = await read($, past)
+    const clock = await $.clock.now()
+    const ago = (at: number) => {
+      const minutes = Math.max(0, Math.round((clock - at) / 60_000))
+      return minutes < 60 ? `${minutes}m ago` : minutes < 1440 ? `${Math.round(minutes / 60)}h ago` : `${Math.round(minutes / 1440)}d ago`
+    }
+    // the logs trail a running session, so its own count can be ahead of them
+    const tile = (kind: 'job' | 'search', name: string, here: number, all: number, color: string) => (
+      <Box key={name} flexDirection="column" flexGrow={1} flexShrink={1} width="50%" backgroundColor={shown === kind ? C.raised : C.surface}>
+        <Button key={`only-${kind}`} label={`Show ${name.toLowerCase()}`} plain onPress={async () => {
+          await update($, only, was => (was === kind ? '' : kind))
+          void measure($)
+        }}>
+          <Box key={`only-${kind}-face`} flexDirection="column" width="100%" {...inset} hover={{ backgroundColor: C.strong }}>
+            <Box justifyContent="space-between" gap={1}>
+              <Text color={C.text} wrap="truncate-end">{name}</Text>
+              <Text color={color} weight="bold" tabular>{Math.max(here, all)}</Text>
+            </Box>
+            <Text size="caption" color={C.faint} wrap="truncate-end">{shown === kind ? 'Close the list' : `30 days. ${here} this session`}</Text>
+          </Box>
+        </Button>
+      </Box>
+    )
+    const history = (kind: 'job' | 'search') => {
+      const rows = before[kind]
+      const live = list.filter(a => isRunning(a) && a.kind === (kind === 'job' ? 'agent' : 'recall'))
+      return (
+        <Box flexDirection="column">
+          {live.map(row)}
+          {rows.map((one, i) => (
+            <Box key={`past-${i}`} flexDirection="column" width="100%">
+              {Rule()}
+              <Button key={`past-${kind}-${i}`} label={one.detail || one.name} plain onPress={async () => {
+                if (kind === 'job') return
+                await update($, tab, () => 'recall' as const)
+                void find($, one.detail)
+              }}>
+                <Box key={`past-${i}-face`} width="100%" gap={1} paddingX={1.5} paddingY={isTerminal ? 0 : 0.45} hover={{ backgroundColor: C.raised }}>
+                  <Text color={kind === 'job' ? C.amber : C.steel}>■</Text>
+                  <Box flexGrow={1} flexShrink={1}>
+                    <Text wrap="end" color={C.muted}>{kind === 'job' && <Text color={C.text} weight="semibold">{one.name} </Text>}{one.detail}</Text>
+                  </Box>
+                  <Box flexShrink={0}><Text color={C.faint} tabular>{ago(one.at)}</Text></Box>
+                </Box>
+              </Button>
+            </Box>
+          ))}
+          {rows.length + live.length === 0 && (
+            <Box flexDirection="column">
+              {Rule()}
+              <Box {...inset}>
+                <Text color={C.muted}>{kind === 'job' ? 'None in this project yet. Ask Claude to use scout to find something.' : 'None in this project yet. Ask Claude where something is, or search in the Recall tab.'}</Text>
+              </Box>
+            </Box>
+          )}
+        </Box>
+      )
+    }
+
     const liveView = () => (
       <Box flexDirection="column">
         {kept >= 500
@@ -538,10 +604,10 @@ export const register: Register = (on, options) => {
         )}
         {Rule()}
         <Box {...grid}>
-          {cell('Jobs handed off', String(counts['#agent'] ?? 0), null, C.amber)}
-          {cell('Recall searches', String(counts['#recall'] ?? 0), null, C.steel)}
+          {tile('job', 'Jobs handed off', counts['#agent'] ?? 0, s?.jobs ?? 0, C.amber)}
+          {tile('search', 'Recall searches', counts['#recall'] ?? 0, s?.searches ?? 0, C.steel)}
         </Box>
-        {list.length === 0 ? (
+        {shown !== '' ? history(shown) : list.length === 0 ? (
           <Box flexDirection="column">
             {Rule()}
             <Box {...inset}><Text color={C.muted}>Nothing yet this session. Send a prompt and watch it here.</Text></Box>

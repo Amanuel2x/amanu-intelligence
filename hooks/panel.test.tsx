@@ -38,7 +38,7 @@ async function shows($: Kit, site: Parameters<Kit['ui']['mount']>[0], text: RegE
   return false
 }
 
-function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = [], held?: Promise<void>) {
+function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = [], held?: Promise<void>, last?: unknown) {
   on('command.register', () => ({ value: { command: 'amanu-console' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -47,7 +47,7 @@ function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = [], hel
   on('session.usage', () => ({ value: { startedAt: 0, rateLimits: [], context: { tokens: 60_000, window: 200_000, percent: 30 } } }))
   on('tool.register', (_, e) => ({ value: { tool: `mcp__amanu-intelligence__${e.name}` } }) as never)
   const kept = new Map<string, unknown>()
-  on('store.get', (_, e) => ({ value: kept.get(e.key) }) as never)
+  on('store.get', (_, e) => ({ value: kept.get(e.key) ?? last }) as never)
   on('store.set', (_, e) => { kept.set(e.key, e.value); return { value: undefined } as never })
   on('prompt.submit', (_, e) => ({ text: e.text }) as never)
   on('turn.start', () => ({}) as never)
@@ -73,6 +73,38 @@ test('the bar and the pane show the saving on every surface', async ($, on) => {
     expect(await shows($, { ...BAND, surface }, /\$50\.00 saved/)).toBe(true)
     expect(await shows($, { ...PANE, surface }, /Subagents/, 'tab-savings')).toBe(true)
   }
+})
+
+test('before anything is measured the bar shows the last figure, and never a false zero', async ($, on) => {
+  engine(on, null, [], undefined, { saved: 7, pctOfSubagents: 1, pctOfTotal: 1, replies: 3, days: 30, routes: [] })
+  expect(await shows($, { ...BAND, surface: 'desktop' }, /\$7\.00 saved/)).toBe(true)
+})
+
+test('with no figure yet the bar says it is counting', async ($, on) => {
+  engine(on, null)
+  const site = { ...BAND, surface: 'desktop' } as const
+  expect(await shows($, site, /Adding up savings/)).toBe(true)
+  expect(await shows($, site, /\$0\.00/)).toBe(false)
+})
+
+test('the two boxes count past sessions and open into what they counted', async ($, on) => {
+  const ran: string[][] = []
+  engine(on, { ...LOG, jobs: 42, searches: 17, recent: {
+    job: [{ at: 1, name: 'scout', detail: 'Find the old cap' }], search: [{ at: 1, name: 'recall', detail: 'where is the cap' }],
+  } }, ran)
+  await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
+  const site = { ...PANE, surface: 'desktop' } as const
+  expect(await shows($, site, /^42$/)).toBe(true)
+  const ui = await $.ui.mount(site)
+  const sees = async (text: RegExp) => Boolean(await ui.find({ type: 'Text', text }))
+  expect(await sees(/Find the old cap/)).toBe(false)
+  await ui.press({ key: 'only-job' })
+  expect(await sees(/Find the old cap/)).toBe(true)
+  await ui.press({ key: 'only-search' })
+  expect(await sees(/Find the old cap/)).toBe(false)
+  await ui.press({ key: 'past-search-0' })
+  expect(ran.some(argv => argv.at(-1) === 'where is the cap')).toBe(true)
+  await ui.unmount()
 })
 
 test('a loss is called extra, not saved', async ($, on) => {
