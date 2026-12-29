@@ -1,4 +1,4 @@
-// node --test ops/sentry-agent/worker.test.mjs — the relay's guards: signature, parsing, production only, one run per issue, daily cap.
+// node --test persistent/sentry-agent/worker.test.mjs — the relay's guards: signature, parsing, production only, one run per issue, daily cap.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';

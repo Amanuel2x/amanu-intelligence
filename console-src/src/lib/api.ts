@@ -34,6 +34,34 @@ export async function copyText(text: string): Promise<boolean> {
     await navigator.clipboard.writeText(text)
     return true
   } catch {
-    return false
+    // Some embedded browsers block the clipboard API, so copy through a hidden textarea.
+    const box = document.createElement("textarea")
+    box.value = text
+    box.readOnly = true
+    box.setAttribute("aria-label", "Copy this text by hand")
+    box.className = "fixed top-0 left-0 opacity-0"
+    const prev = document.activeElement as HTMLElement | null
+    // Stay inside an open dialog, or its focus trap takes the selection away.
+    ;(prev?.closest("[role=dialog]") ?? document.body).append(box)
+    box.select()
+    let ok = false
+    try {
+      ok = document.execCommand("copy")
+    } catch {
+      // ok stays false
+    }
+    if (ok) {
+      box.remove()
+      prev?.focus()
+    } else {
+      // Both ways failed: show the text, selected, until the reader moves on.
+      box.className = "fixed inset-x-4 top-16 z-50 border border-accent bg-surface p-3 font-mono text-xs"
+      document.body.append(box)
+      setTimeout(() => {
+        box.select()
+        box.onblur = () => box.remove()
+      }, 300) // after a closing dialog has handed focus back
+    }
+    return ok
   }
 }
