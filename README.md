@@ -8,7 +8,7 @@
 
 <p align="center"><em>Development and maintenance. One loop.</em></p>
 
-<p align="center">A Claude Code workflow layer for any development work, not only code. Software, design, video, writing, marketing, research and ops.</p>
+<p align="center">A Claude Code plugin that finds code with fewer tokens, sends the easy work to cheaper models, and makes Claude look before it deletes.</p>
 
 <p align="center">
   <a href="https://github.com/Amanuel2x/amanu-intelligence/actions/workflows/ci.yml"><img src="https://github.com/Amanuel2x/amanu-intelligence/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -19,37 +19,15 @@
 
 <p align="center">
   <a href="#install">Install</a> ·
-  <a href="#where-it-runs">Where it runs</a> ·
+  <a href="#what-you-get">What you get</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
-  <a href="#whats-inside">What's inside</a> ·
-  <a href="#the-stack">Stack</a> ·
+  <a href="#the-bar-and-the-pane">Bar and pane</a> ·
   <a href="docs/GUIDE.md">Guide</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
   <a href="#launch-film">Film</a>
 </p>
 
 ---
-
-## What's new in 1.5
-
-- Claude can call recall directly, with no skill to load and no shell. The answer includes the matching source, so it often has no file left to open.
-- Each search shows up the moment it starts, with the words Claude looked for. When it ends you see how much it found.
-- The bar and every tab show your savings and the goal you are working on.
-- Your savings come up right away, from the last figure for that project.
-
-From 1.4
-
-- The pane leads with how many tokens stayed out of your main chat, and how full Claude's context is with and without handoffs.
-- Below that is a live view. It shows each job Claude hands off, the model that got it, and every recall search as it happens. Click a row for more.
-- The bar and pane now look like the console.
-
-From 1.3
-
-- A bar above the prompt shows what cheaper models saved you in this project. Click Open and a pane comes up beside the chat with the full breakdown and recall search.
-- `scripts/savings.py` prints the same numbers in your terminal.
-
-From 1.2, recall takes a few wordings of your question in one call and returns one answer.
-
-From 1.1, one install brings the full skill library, `start` shows what you get on your own project, and `dedupe` finds skills you have twice.
 
 ## Install
 
@@ -57,187 +35,64 @@ From 1.1, one install brings the full skill library, `start` shows what you get 
 claude plugin marketplace add Amanuel2x/amanu-intelligence && claude plugin install amanu-intelligence@amanu-intelligence
 ```
 
-Then type `/amanu-intelligence:start`.
+Then type `/amanu-intelligence:start` to see what it does on your own project. It needs Python 3.10 or newer and nothing else.
 
-The script is optional. It adds frontend-design too. Add `--full` for extras that are not bundled, or `--dry-run` to see what it would do first.
+The first session sets `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` in `~/.claude/settings.json` if you have not set it, so subagents stop using your top model. It backs the file up first and tells you. Set `AMANU_NO_TUNE=1` before that session to skip it.
 
-```bash
-git clone https://github.com/Amanuel2x/amanu-intelligence && bash amanu-intelligence/setup.sh
-```
+## What you get
 
-You can also paste [SETUP_PROMPT.md](SETUP_PROMPT.md) into a new session and let Claude set it up. It asks before it changes a setting.
+| | |
+|---|---|
+| **Search that replaces grep** | Claude asks a local index and gets the few lines that answer it. A grep of your project gets the same answer. |
+| **Cheaper models for easy work** | Finding things goes to Haiku and edits from a plan go to Sonnet. Your main model does the thinking. |
+| **A guard** | Claude has to look at a folder before it deletes it, and check git before it throws work away. Deleting the whole project or your home folder is always refused. |
+| **A next step** | The bar above the prompt watches the work. Changed files with no test run get a Test it button. A failed run gets Fix it. |
+| **Skills on demand** | 303 skills ship with it. Only a few are listed, so the rest cost nothing until one is used. |
+| **An agent for errors** | A Sentry error becomes a pull request for you to review. It never merges or deploys. [Setup](persistent/sentry-agent/README.md). |
 
-## What it does
-
-- **Routes.** For code or any other work, your prompt becomes a five-line task card. Finding and reading goes to Haiku. Edits from a plan go to Sonnet. Your main model keeps the thinking.
-- **Remembers.** Recall indexes your notes, session logs and code. The agent asks it first and gets back a few cited lines.
-- **Audits.** It reads how you use Claude Code, on your machine, and tells you which settings waste tokens.
-- **Maintains.** A Sentry error becomes a pull request while you sleep. It never merges and never deploys.
-
-## Where it runs
-
-It is an add-on to Claude Code. You keep prompting the way you do now and the plugin works inside the session.
-
-| Where | What you do | Console |
-|---|---|---|
-| Terminal | Prompt as usual. Slash commands are there if you want them. | Opens in your browser |
-| Desktop app | Same | Opens in the side panel |
-| Web and mobile | See the note below | Not available. Ask for recall or audit and you get text. |
-
-The slash commands are `/amanu-intelligence:start`, `:skill-chooser`, `:recall`, `:audit`, `:dedupe` and `:console`.
-
-**First run.** The first session after install sets `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` in `~/.claude/settings.json`, so subagents stop inheriting your top model. It only does this when the value is not set yet. It backs the file up first and tells you what it did. Set `AMANU_NO_TUNE=1` before that session to skip it. Everything else in the tune-up goes through `/amanu-intelligence:audit`, which asks before it changes anything.
-
-**Web and mobile.** Those sessions run in the cloud, and the Claude Code docs say cloud sessions do not add the plugin marketplaces a repo lists. Skills inside a repo do carry over. To get the chooser there, copy it into the repo you work on and commit it. This path has not been tested yet.
-
-```bash
-mkdir -p .claude/skills && cp -R path/to/amanu-intelligence/skills/skill-chooser .claude/skills/
-```
+You keep prompting the way you do now. The plugin runs on your machine and sends nothing anywhere.
 
 ## Benchmarks
 
-Every number here comes from a script in this repo. Run it on your own project and check.
+@@BENCH@@
 
-```bash
-python3 scripts/bench.py
-```
+## The bar and the pane
 
-It asks eight questions about this repo and measures how much text lands in the agent's context for each way of finding the answer.
+The bar sits above your prompt. It shows what cheaper models saved you, what Claude is running, and one button for the next thing worth doing. Press it and it is done. Nothing to type.
 
-| How the agent looks it up | Tokens per lookup | What comes back |
-|---|---|---|
-| `recall` | 262 | Five ranked hits with file, line and heading |
-| One well-aimed `grep` | 1,516 | Raw matching lines, unranked |
-| `grep`, then read the top three files | 7,771 | Everything in those files |
-
-Reading files after a grep costs 30 times more context than asking recall. A recall query takes 3 to 9 ms inside Python, or about 50 ms from the command line. The file that holds the answer was in recall's top five for 7 of the 8 questions.
-
-A few more measured numbers.
-
-| Thing | Cost |
+| When | The button |
 |---|---|
-| Prompt hook, on every prompt | 15 ms, no model call |
-| Chooser skill | About 2,000 tokens, loaded only when a task needs it |
-| Recall index for this repo | 580 KB for 100 files |
-| Console | One file, zero outside requests |
-| Project brief at session start | About 234 tokens, 79 ms |
-| Refresh after a commit or merge | 87 ms, in the background |
-| Full index of this repo | 139 ms for 601 files |
-| Hook on each shell command | 18 ms |
-| Skill listing, each session | About 2,200 tokens for 27 skills. The other 276 load on demand |
+| You open a project | Where did I leave off? |
+| Files changed and no test has run | Test it |
+| The last test run failed | Fix it |
+| The context is 70% full | Compact |
+| Files changed and tests passed | Review it |
 
-The last four come from `python3 scripts/bench.py --state`.
+Open brings up the pane beside the chat.
 
-The eight-question and 40-question figures are from version 1.3.0 and the rest from 1.1.0. They move as the repo changes. The launch film shows the figure from 1.0.0.
+- **Live** follows the session. The next step, the files that changed, every job, every search and what the guard stopped.
+- **Savings** draws the cost with and without handing work off.
+- **Recall** searches code, notes and past sessions. A hit can go into your prompt with its source, so Claude has no file to open.
+- **Usage** shows how you prompt and which settings waste tokens. Ask Claude fixes one.
+- **About** links to the repo and the agent setup.
 
-On 40 questions about this repo, recall put the right file in its top five for 28. Grep for the rarest keyword had it in the five files with the most matches for 21. With two extra wordings in the same call, written by a small model that saw only the question, recall got to 36 at about the same answer size. The test is small, one repo and 40 questions.
+`/amanu-console` opens the pane if you closed it. Both need a Claude Code version with mods. On an older one the rest works the same.
 
-```bash
-python3 scripts/bench.py --questions scripts/bench-questions.json --rephrased scripts/bench-rephrasings.json
-```
+## Turn things off
 
-What this does not prove. No model runs in the benchmark, so it measures context size and speed, not answer quality. Tokens are estimated at four characters each. It has not been run against other memory or routing plugins.
-
-### Routing savings
-
-The Savings tab draws this as two lines, before and after, from the session logs you already have. Before is the same tokens priced at your main model. It is a price comparison and not a second run.
-
-```bash
-python3 scripts/savings.py
-```
-
-This reads the session logs already on your machine. It prices every subagent reply at the model that ran it, then again at the main model you had on. The gap is what you saved. When a subagent ran on a pricier model, that counts against the total.
-
-Building this repo, subagent work cost 69% less over 30 days, and the whole bill was about 39% lower. Yours depends on how much you hand to subagents. If you hand off little, you save little.
-
-It is an estimate. It uses API list prices and assumes the main model would have used the same tokens. It counts every subagent, including ones from other plugins. On a subscription, read it as usage and not as money back. Add `--all` to cover every project.
-
-## What's inside
-
-| Piece | What it does |
+| Setting | What it turns off |
 |---|---|
-| `start` | A one minute report on your project. Brief, recall against grep, settings to change. |
-| `skill-chooser` | One turn to route. Task card, three skills at most, cheapest capable model. |
-| `scout` and `builder` | A Haiku finder and a Sonnet implementer. |
-| `recall` | Local search over notes, sessions and code. Ask it before you grep. |
-| Project state | A short brief of the repo at session start. It refreshes itself after a commit, merge, pull or push. |
-| `gc` | Cleans the index, sums up old session logs and lists duplicate notes and dead links. It asks before it touches your files. |
-| Bundled skills | All 303 of them, the full skill library including ECC and ponytail. Credits are in [skills/THIRD_PARTY_NOTICES.md](skills/THIRD_PARTY_NOTICES.md). |
-| `dedupe` | Finds skills you also have elsewhere. It can turn off a plugin this one fully covers, and asks first. |
-| `audit` | Shows which of your settings waste tokens. Nothing leaves your machine. |
-| Bar and pane | What Claude is doing right now, what you saved, and recall search, beside the chat. |
-| `savings.py` | What cheaper models saved you, from your own logs. |
-| `console` | A local GUI for recall, usage and the stack. |
-| Prompt hook | Reminds Claude to route real tasks. Stays quiet on "ok" and "ship it". |
-| Fix agent | Sentry alert in, pull request out. Setup is in [persistent/sentry-agent](persistent/sentry-agent/README.md). |
-| `amanu` and `amanu-watcher` | The ticket lanes. See the [guide](docs/GUIDE.md). |
+| `recallFirst` in `/plugin` | Recall in place of Grep |
+| `guard` in `/plugin` | The guard |
+| `band` and `openPane` in `/plugin` | The bar, and the pane opening by itself |
+| `AMANU_NO_STATE=1` | The project brief at session start |
+| `AMANU_NO_TAG=1` | The line `Powered by Amanu Intelligence` on commits and pull requests |
 
-### Project state
+The guard reads shell commands, so it cannot see inside a script that deletes files by itself. Keep your backups. Recall does not read your Read deny rules, so keep secrets in files git ignores.
 
-Every session starts with a brief of what the repo holds. Layout, stack, recent commits, the files that change most and the latest notes. It is built from the index with no model call and capped at 1,500 characters.
+## More
 
-It only writes inside `.amanu/` and adds one line to your local git exclude file. Your project files, your `.gitignore` and your git hooks are left alone. Set `AMANU_NO_STATE=1` to turn it off.
-
-### Recall
-
-```bash
-python3 amanu/recall.py query "what did we decide about retries"
-```
-
-Inside Claude Code, Claude gets the same search as a tool. It returns the ranked hits and up to 24 lines of source for each of the top three symbols. Add `--source` to get that in the terminal.
-
-In a small test on this repo, Haiku answered four lookup questions with 1.4 and with this version. When recall held the answer, two of the four, it took one search in place of three or four steps and finished about 20% sooner. The other two took as long as before.
-
-It runs on SQLite full-text search with the Python standard library, so there is nothing to install. Links in your notes become edges, so a note leads to the code it talks about. For an exact regex, `recall.py exact -- 'pattern'` lists every match by file and line. Inside Claude Code the main chat uses that and has no Grep tool. A grep sent through the shell gets the same answer when it is a single search of your project. Greps inside longer scripts, in other folders or over files git ignores still run as written. Set `recallFirst` to false to get Grep back. Recall does not read Claude's Read deny rules, so keep secrets in files git ignores.
-
-Set `AMANU_EMBED_URL` to an Ollama-compatible endpoint and recall adds semantic matches. That path is optional and has not been tested against a live model yet.
-
-### Console
-
-```bash
-python3 scripts/console.py
-```
-
-It serves on `127.0.0.1` only and makes no outside requests. Edit the four colors at the top of `assets/avatar.svg` to make the About page yours.
-
-### Bar and pane
-
-The pane has three tabs. Live follows your session as Claude works. It counts what subagents read, takes off the report they sent back, and shows the rest as tokens kept out of your chat. The figure without handoffs is an estimate, since it assumes your main model would have read the same things. Jobs handed off and Recall searches cover the last 30 days in this project. Click either one to see the list. Savings shows what cheaper models saved you. Recall searches your project, and a hit can go straight into your prompt. Add to prompt sends the whole function or section along, read when you press send, so Claude has no file to open. It suggests names while you type, keeps your recent searches for this project on your machine, and can stick to code, notes or sessions. Use the arrow keys, Enter and Escape. The desktop app does not pass Escape to plugins, so there it does what the app decides.
-
-The bar shows one line above the prompt with your savings and your current goal. The goal is your last full request, or the one you set with `/goal`. While Claude searches or a subagent works, the bar shows that instead. A line moves across the bar and every tab, fast while Claude works and slow while it waits. It holds still if your system asks for less motion. Open brings up the pane and Hide puts the bar away for the session. `/amanu-console` brings both back.
-
-The pane opens on its own when a session starts and the window is wide enough. You can turn off either one in the plugin's options under `/plugin`. Both need a Claude Code version that supports mods. On an older one the rest of the plugin works the same.
-
-### Powered-by tag
-
-Commits and pull requests from a session with this plugin end with one line. Set `AMANU_NO_TAG=1` to turn it off.
-
-```
-Powered by Amanu Intelligence inside Claude Code
-```
-
-### Guard
-
-Claude has to look before it breaks something. The guard refuses a recursive delete until that folder has been listed, a git command that discards work until it has checked git since the last edit, and a dropped table until it has read that table. The first edit to a code file waits for a search that reaches it. It checks what Claude ran. Asking again does not get past it.
-
-Deleting the whole project, its `.git`, your home folder or a system folder is always refused.
-
-It reads shell commands, so a script that deletes files on its own is not caught. Neither is a file changed through the shell. When a command does not show what it will delete, Claude is stopped once and asked to explain. Keep your backups. Set `guard` to false to turn it off.
-
-## The stack
-
-| Plugin | Profile | What it adds | License |
-|---|---|---|---|
-| amanu-intelligence | core | Everything above, with the ECC and ponytail skills | MIT |
-| frontend-design | core | Design direction for UI work | Apache-2.0 |
-| [ruflo](https://github.com/Amanuel2x/ruflo) | optional | Cost tracking | MIT |
-| vercel | optional | Vercel platform skills | Apache-2.0 |
-
-ECC and ponytail skills are bundled, so `--full` only adds what is not. Their hooks and agents stay in their own plugins. Everything written here is MIT. ruflo installs from a fork under this account. The two Apache-2.0 plugins come from the official marketplace and keep their own license. Set `AMANU_OWNER` to install from your own forks.
-
-## Ticket lanes
-
-Amanu Intelligence also runs as a launcher outside the plugin. It routes tickets into an autonomous lane, where one ticket becomes one pull request, or a human lane, where research comes first and you approve the plan. It works with Claude Code or Cursor, on your machine, a remote box or CI. The [guide](docs/GUIDE.md) has all of it.
+The [guide](docs/GUIDE.md) covers every command, how recall works, the console, ticket lanes, web and mobile, and updates. Already have some of these skills? Run `/amanu-intelligence:dedupe`.
 
 ## Contributing
 
@@ -253,24 +108,6 @@ Made in code with [Remotion](https://www.remotion.dev). Sound effects come from 
 
 <!-- launch-film-player: replace the link below with the GitHub upload link to show an inline player -->
 [Watch the film](assets/launch.mp4)
-
-## Updates
-
-Auto-update is off by default for plugins like this one. Turn it on once and new versions arrive on their own.
-
-1. Type `/plugin` in Claude Code.
-2. Open Marketplaces and select `amanu-intelligence`.
-3. Turn on auto-update.
-
-Claude Code checks a few minutes into a session. Run `/reload-plugins` to load a new version without a restart. To update by hand, run these.
-
-```bash
-claude plugin marketplace update amanu-intelligence
-```
-
-```bash
-claude plugin update amanu-intelligence@amanu-intelligence
-```
 
 ## License
 

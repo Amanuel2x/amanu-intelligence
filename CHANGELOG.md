@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.0
+
+- The bar offers the next thing worth doing. Test it when files changed and no test has run, Fix it when tests failed, Review it when they passed, Compact at 70% context and Where did I leave off in a new session. The Live tab has the same card with Skip.
+- Live lists the files that changed and what the guard stopped. Press a file or a past job to put it in your prompt. Usage has Ask Claude buttons that fix a setting.
+- Rows no longer stay on running after an agent, a search or a turn was stopped.
+- Recall answers carry the whole top function and name the tests that cover it.
+- The project brief names the commands that check your project, and a few working rules.
+- A session starts with fewer tokens. Skill descriptions are one line and 12 more skills are unlisted. All 303 still work by name.
+- The hook that told Claude to run skill-chooser is gone. In tests it added cost and did not help.
+- A shorter README. The detail moved to the guide. The benchmark is in `bench/` with its raw runs.
+
 ## 1.7.0
 
 - A guard stops a risky call until Claude has looked at what it touches. It checks what Claude ran, so asking again or explaining does not get past it.
