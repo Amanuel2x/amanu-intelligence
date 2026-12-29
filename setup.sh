@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Connect the Amanu Intelligence stack to Claude Code in one command.
-#   bash setup.sh              core: amanu-intelligence (18 skills inside) + frontend-design
-#   bash setup.sh --full       core + optional extras: ecc, ponytail, vercel, ruflo-core, ruflo-cost-tracker
+#   bash setup.sh              core: amanu-intelligence (skill library inside) + frontend-design
+#   bash setup.sh --full       core + optional extras: vercel, ruflo-core, ruflo-cost-tracker
 #   bash setup.sh --tune       also default subagents to Sonnet in ~/.claude/settings.json (backed up first)
 #   bash setup.sh --dry-run    print what would run, change nothing
 #   bash setup.sh --help       show this text
@@ -49,10 +49,6 @@ core claude plugin install amanu-intelligence@amanu-intelligence
 opt claude plugin install frontend-design@claude-plugins-official
 
 if [ "$FULL" = 1 ]; then
-  opt claude plugin marketplace add "$OWNER/ECC"
-  opt claude plugin install ecc@ecc
-  opt claude plugin marketplace add "$OWNER/ponytail"
-  opt claude plugin install ponytail@ponytail
   opt claude plugin install vercel@claude-plugins-official
   opt claude plugin marketplace add "$OWNER/ruflo"
   opt claude plugin install ruflo-core@ruflo
@@ -76,5 +72,5 @@ EOF
 fi
 
 echo
-echo "Done. Restart Claude Code, then run /amanu-intelligence:audit"
+echo "Done. Restart Claude Code, then run /amanu-intelligence:start"
 [ -z "$FAILED" ] || echo "These optional steps failed: $FAILED"

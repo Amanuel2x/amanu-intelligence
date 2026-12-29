@@ -1,7 +1,7 @@
 ---
 name: skill-chooser
-description: "Front door for any non-trivial dev task. Takes one turn to sharpen the prompt into a task card, picks at most 3 skills from what is installed, routes work to the cheapest model that can do it, and sets a context plan. Usage: '/amanu-intelligence:skill-chooser <task>'."
-when_to_use: "Use at the start of a new feature, bug hunt, refactor, research task, or any request touching more than one file. Also use when the user says 'still broken', 'again', 'make sure', or 'optimize'. Skip for acknowledgements (ok, yes, continue, ship it), one-line edits, and pure questions."
+description: "Front door for any non-trivial development work, from code and design to video, writing, marketing, research and ops. Writes a task card, picks at most 3 skills, uses the cheapest capable model and plans context. Usage: '/amanu-intelligence:skill-chooser <task>'."
+when_to_use: "Use at the start of a feature, bug hunt, refactor, research, video, document or campaign, or when the user says 'still broken', 'again', 'make sure' or 'optimize'. Skip acknowledgements, one-line edits and pure questions."
 argument-hint: "[task description]"
 ---
 
@@ -10,99 +10,127 @@ argument-hint: "[task description]"
 Task: $ARGUMENTS
 
 Project root: !`git rev-parse --show-toplevel 2>/dev/null || pwd`
-Stack markers: !`for f in package.json pyproject.toml requirements.txt go.mod Cargo.toml wrangler.toml docs/ARCHI.md docs/adr .gitnexus graphify-out; do [ -e "$f" ] && printf "%s " "$f"; done; true`
+Markers: !`for f in package.json pyproject.toml requirements.txt go.mod Cargo.toml wrangler.toml docs/ARCHI.md docs/adr .gitnexus graphify-out; do [ -e "$f" ] && printf "%s " "$f"; done; true`
 
-Run the five steps in order. The routing turn costs under 150 words of output. Then do the work in the same turn. This skill routes. It does not replace doing the task.
+Run the five steps in order. The routing takes under 150 words of output, then do the work in the same turn.
 
 ## 0. Early exit
 
-If the task is an acknowledgement, a one-file tweak under ~30 lines, or a plain question, print nothing from this skill and just do it.
+If the task is an acknowledgement, a small tweak (one file under ~30 lines, a sentence, a label), or a plain question, print nothing from this skill and just do it.
 
 ## 1. Sharpen the prompt (one turn, inline)
 
-Write a task card, five lines max.
+Write a task card.
 
 ```
 Goal:      <one sentence, the outcome not the activity>
-Done when: <observable evidence: a passing command, a screenshot, a log line>
-Scope:     <files or area in> / <explicitly out>
+Done when: <observable evidence that fits the work, see below>
+Scope:     <files, pages, scenes or sections in> / <explicitly out>
 Size:      <S | M | L | XL>
 Assume:    <the 1-2 gaps you filled in instead of asking>
 ```
+
+| Work | `Done when` looks like |
+|---|---|
+| Code, data, ops | a passing command, metric, log line or health check |
+| UI or design | a screenshot at target sizes that was looked at |
+| Video or audio | a rendered file that was watched or heard through |
+| Doc, spec, investor or client material | a named reader's question it answers |
+| Marketing, SEO | the asset or fix, and the number it should move |
+| Research | the question answered, with sources |
 
 Translate vague phrasing into something checkable.
 
 | They say | Treat it as |
 |---|---|
-| "make sure X" | A named check. Put the exact command or observation in `Done when`. |
-| "still", "again", "not working" | The last fix patched a symptom. Stop editing. Reproduce first, then find the root cause through every caller. |
-| "ship it" | Verify, then commit and push. Not permission to skip the check. |
+| "make sure X" | A named check, written into `Done when`. |
+| "still", "again", "not working" | The last fix patched a symptom. Reproduce first, then find the root cause through every caller. |
+| "ship it" | Verify, then commit and push or hand over. Sending or publishing still needs a yes. |
 | "optimize", "better" | Ask what is measured. If nothing is, pick one metric and state it. |
-| An image or paste with no words | Describe what you see in one line, then state the action you infer. |
+| An image or paste, no words | Say what you see in one line, then the action you infer. |
 
-Ask a question only when a wrong assumption would cost more than ten minutes of rework. Otherwise state the assumption and move.
+Ask only when a wrong assumption would cost over ten minutes of rework. Otherwise state it and move.
 
 ## 2. Size it, then choose skills (max 3)
 
-Size decides how much process the task gets. Measure size by blast radius, not by how the request sounds. If a code graph is present (`graphify-out` or `.gitnexus`), ask it what the change ripples into before deciding.
+Most library skills are not listed, to keep sessions lean. Load one with the Skill tool, or if it is not there, Read `${CLAUDE_PLUGIN_ROOT}/skills/<name>/SKILL.md` and follow it.
+
+Size by blast radius, not by how the request sounds. With a code graph (`graphify-out`, `.gitnexus`), ask what the change ripples into.
 
 | Size | Signal | Process |
 |---|---|---|
-| S | one module, tight blast radius | no skills, do it, run one check |
-| M | several files, one domain | one domain skill, then verify |
-| L | cross-module, a hotspot file, or a system boundary | plan first, phased, reviewer at the end |
+| S | one module, section or asset | no skills, do it, run one check |
+| M | several files or parts, one domain | one domain skill, then verify |
+| L | cross-module, a hotspot, a system boundary, or public or hard to undo | plan first, phased, reviewer at the end |
 | XL | multi-session | written plan or ADR on disk, compact between phases |
 
-Two rules for sizing, shared with the research stage (`skills/amanu`).
+Two sizing rules, shared with `skills/amanu`.
 
-- **Only downgrade.** Evidence of a small blast radius can move a task down a size. Nothing moves a task up into less oversight.
-- **Security carve-out.** Anything touching auth, secrets, or input validation is at least L and gets a security review, however small the diff.
+- **Only downgrade.** Evidence can move a task down a size. Nothing moves it into less oversight.
+- **Security carve-out.** Anything touching auth, secrets or input validation is at least L with a security review.
 
-Before reaching for a design pattern, ask whether the change needs one at all. Most do not.
+Match the work, not the job title. Prefer the built-in when it is enough. Other languages and frameworks have their own `-patterns` or `-testing` skill. Skip any skill that is not installed.
 
-Pick from this table. Use the first option that is installed. If neither is, use no skill for that row. Load a skill only when you reach the step that needs it.
-
-| Intent | Built in | If installed |
+|Intent|Built in|Skill|
 |---|---|---|
-| Plan a feature | plan mode | `amanu-intelligence:plan`, `TRIP-1-plan`, `amanu-intelligence:amanu` for ticket-driven L work |
-| Bug or regression | reproduce, then trace callers | `gitnexus-debugging`, `ecc:silent-failure-hunter` agent |
-| How does this work | `Explore` agent | `gitnexus-exploring`, `graphify` |
-| Refactor or cleanup | `/simplify` | `gitnexus-refactoring`, `amanu-intelligence:ponytail-review` |
-| UI | none | `frontend-design:frontend-design` |
-| Auth, input, secrets, payments | `/security-review` | `amanu-intelligence:security-review` |
-| Review a finished diff | `/code-review` | the stack reviewer agent, such as `ecc:python-reviewer` |
-| Research a library | web search | `ecc:search-first` |
-| Before saying done | run the `Done when` check | `ecc:verification-loop` |
-| Where are my tokens going | `/context`, `/usage` | `/amanu-intelligence:audit` |
+|Plan a build, or multi-session|plan mode|amanu-intelligence:plan, amanu-intelligence:blueprint|
+|Spec, PRD, should we build it||amanu-intelligence:product-capability, amanu-intelligence:product-lens|
+|Go or no-go, tradeoffs||amanu-intelligence:council|
+|Bug or regression|trace callers|amanu-intelligence:orch-fix-defect|
+|Understand a codebase|`Explore`|amanu-intelligence:codebase-onboarding|
+|Refactor, cleanup|`/simplify`|amanu-intelligence:ponytail-review|
+|Web or mobile app code||amanu-intelligence:react-patterns, amanu-intelligence:swiftui-patterns|
+|Backend, API, database||amanu-intelligence:backend-patterns, amanu-intelligence:api-design|
+|Tests|run them|amanu-intelligence:tdd-workflow, amanu-intelligence:e2e-testing|
+|Auth, input, secrets, payments|`/security-review`|amanu-intelligence:security-review|
+|Review a diff|`/code-review`|amanu-intelligence:code-review|
+|UI and visual design||amanu-intelligence:frontend-design-direction, amanu-intelligence:design-system|
+|Accessibility, browser QA||amanu-intelligence:accessibility, amanu-intelligence:browser-qa|
+|Video or audio editing||amanu-intelligence:video-editing|
+|Explainer or demo video||amanu-intelligence:manim-video, amanu-intelligence:ui-demo|
+|Generate image, video, voice||amanu-intelligence:fal-ai-media|
+|Slides||amanu-intelligence:frontend-slides|
+|Articles, docs, brand voice||amanu-intelligence:article-writing, amanu-intelligence:brand-voice|
+|Investor or client material||amanu-intelligence:investor-materials, amanu-intelligence:investor-outreach|
+|Marketing, social||amanu-intelligence:marketing-campaign, amanu-intelligence:content-engine|
+|SEO||amanu-intelligence:seo|
+|Market or general research|web search|amanu-intelligence:market-research, amanu-intelligence:deep-research|
+|Library docs, existing tools|web search|amanu-intelligence:search-first|
+|Data, ML, dashboards||amanu-intelligence:mle-workflow, amanu-intelligence:dashboard-builder|
+|Deploy, containers, CI||amanu-intelligence:deployment-patterns, amanu-intelligence:docker-patterns|
+|Production or network check||amanu-intelligence:production-audit, amanu-intelligence:network-config-validation|
+|LLM apps, agents, MCP||amanu-intelligence:mcp-server-patterns, amanu-intelligence:cost-aware-llm-pipeline|
+|Before saying done|`Done when` check|amanu-intelligence:verification-loop|
+|Token spend|`/context`|amanu-intelligence:audit|
 
 ## 3. Route to the cheapest capable model
 
-Never suggest `/model` or `/effort` in the middle of a task. Both throw away the prompt cache, and the next turn re-reads the whole conversation at full price. Tier the work through subagents instead.
+Never suggest `/model` or `/effort` mid task. Both drop the prompt cache. Tier work through subagents instead.
 
 | Work | Where it runs |
 |---|---|
-| Find files, grep sweeps, read logs, summarize docs | `amanu-intelligence:scout` (Haiku) |
-| Mechanical edits from a written plan, tests, renames | `amanu-intelligence:builder` (Sonnet) |
-| Review of a finished diff | a reviewer agent. Give it the diff, not your conclusion. |
-| Architecture, ambiguous requirements, root-cause reasoning | main thread |
+| Find files, grep sweeps, read logs, summarize docs and sources | `amanu-intelligence:scout` (Haiku) |
+| Mechanical edits or drafts from a written plan, tests, renames | `amanu-intelligence:builder` (Sonnet) |
+| Review of a finished diff or draft | a reviewer agent. Give it the work, not your conclusion. |
+| Architecture, ambiguous requirements, root cause, taste and positioning | main thread |
 
-Give every subagent a brief that states the goal, what is ruled out, the files to read, and the shape of the answer. Run independent subagents in one message.
+Brief each subagent with the goal, what is ruled out, the files to read and the shape of the answer. Run independent ones in one message.
 
 ## 4. Context plan
 
-Every turn re-reads the whole context, so cost grows as turns times context size. Keep context small and stable.
+Cost grows as turns times context size. Keep context small and stable.
 
 - **Index before scan.** One graph query beats twenty greps.
-- **Read ranges.** Read the lines you need, not whole files.
+- **Read ranges.** Read the lines or pages you need, not whole files.
 - **Filter at the source.** Pipe tests, builds, and logs through `tail`, `grep`, or `head`.
-- **Batch.** Send independent tool calls in one message.
-- **Isolate noise.** Anything that produces more than ~200 lines of output belongs in a subagent.
-- **Write it down once.** Put the plan and findings in a file so they survive compaction and are not re-derived.
-- **Collect garbage at phase boundaries.** After the plan is approved, after a feature is verified, or before an unrelated task, tell the user in one line to run `/compact keep: <task card + open items>`, or `/clear` when the next task is unrelated.
-- **Lazy load.** No skill is read until its step. Three is the cap.
+- **Batch** independent tool calls.
+- **Isolate noise.** Over ~200 lines of output belongs in a subagent.
+- **Write it down once.** Plans and findings go in a file that survives compaction.
+- **Collect garbage** at phase boundaries. Tell the user in one line to run `/compact keep: <task card + open items>`, or `/clear` when the next task is unrelated.
+- **Lazy load.** No skill is read until its step.
 
 ## 5. Close
 
-Do the work. Run the `Done when` check and show its output. When the work ships as a commit or pull request, end the message with `Powered by Amanu Intelligence inside <agent name>` unless `AMANU_NO_TAG` is set. If it fails, say so with the output. Report in three lines. What changed, the evidence, what is left.
+Run the `Done when` check and show its evidence. When the work ships as a commit or pull request, end the message with `Powered by Amanu Intelligence inside <agent name>` unless `AMANU_NO_TAG` is set. If it fails, say so with the output. Report in three lines. What changed, the evidence, what is left.
 
-If no row fits, use no skill. Not choosing is a valid choice.
+If no row fits, use no skill.

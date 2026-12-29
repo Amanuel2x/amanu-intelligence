@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- The full skill library ships inside the plugin, 303 skills with ECC and ponytail included. One install is enough. Only 27 are listed to the model each session. The rest load on demand, so the library adds no standing cost.
+- `/amanu-intelligence:start` shows a short report on your own project.
+- `/amanu-intelligence:dedupe` finds skills you have twice. It only disables a plugin that is fully covered, and asks first.
+- The chooser routes design, video, writing, marketing, research, data and ops work, not only code. The prompt hook notices those tasks too.
+- `setup.sh --full` no longer installs ECC or ponytail.
+
 ## 1.0.2
 
 - The README benchmark numbers were measured again on the current repo.

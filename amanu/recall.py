@@ -32,6 +32,10 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "dist", "build", "__pycach
              ".next", ".amanu", "graphify-out", ".gitnexus", "vendor"}
 NOTE_EXT = {".md", ".mdx", ".txt"}
 CODE_EXT = set(".py .js .jsx .ts .tsx .mjs .go .rs .java .rb .php .sh .sql .swift .kt .c .h .cpp .cs".split())
+# This plugin's own skills. Where skills/THIRD_PARTY_NOTICES.md exists, the rest of skills/ is the
+# bundled library: hundreds of docs that would drown a search of the project's own notes.
+OWN_SKILLS = set("amanu amanu-watcher audit compress console dedupe gc goal preserve recall resume "
+                 "skill-chooser start".split())
 MAX_BYTES = 1_000_000
 CHUNK_CHARS = 2000
 
@@ -88,6 +92,8 @@ def _walk(root: Path) -> dict[str, int]:
     out = {}
     for base, dirs, names in os.walk(root):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        if base == os.path.join(root, "skills") and "THIRD_PARTY_NOTICES.md" in names:
+            dirs[:] = [d for d in dirs if d in OWN_SKILLS]
         for name in names:
             full = os.path.join(base, name)
             if not os.path.islink(full) and os.path.isfile(full):
@@ -381,6 +387,15 @@ def _self_check() -> None:
         put(".amanu/digest/2026-01.md", "# January\nWe adopted feature flags.\n")
         digest = query("feature flags", root=root)[0]
         assert (digest["path"], digest["kind"]) == (".amanu/digest/2026-01.md", "note"), digest
+
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d).resolve()
+        for rel in ("skills/recall/SKILL.md", "skills/bundled/SKILL.md", "skills/THIRD_PARTY_NOTICES.md"):
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text("# x\n", encoding="utf-8")
+        assert set(_walk(root)) == {"skills/recall/SKILL.md", "skills/THIRD_PARTY_NOTICES.md"}, "bundled library"
+        (root / "skills/THIRD_PARTY_NOTICES.md").unlink()
+        assert "skills/bundled/SKILL.md" in _walk(root), "a project's own skills/ stays indexed"
 
     assert [i for i, _ in rrf(["a", "b", "c"], ["b", "c", "d"])] == ["b", "c", "a", "d"]
     print("recall self-check OK — ranking, symbol lines, link graph, edit/delete reindex, "
