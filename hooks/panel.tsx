@@ -3,7 +3,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Elements, ElementTable, EngineInterface, Register } from 'claude-code'
 
-import type { Act, Hit, Past, Savings, Search, Tab } from '../types'
+import type { Act, Hit, Past, Savings, Scope, Search, Tab } from '../types'
 
 const PANE = 'amanu'
 const PORT = '4747'
@@ -27,6 +27,11 @@ const IDLE: Search = { text: '', status: 'idle', hits: [] }
 
 const savings = atom({ plugin: 'amanu-intelligence', key: 'savings' } as const, null, { shape: 'savings-1' })
 const search = atom({ plugin: 'amanu-intelligence', key: 'search' } as const, IDLE, { shape: 'search-2' })
+const NOT_TYPING = { text: '', isOpen: false }
+const typed = atom({ plugin: 'amanu-intelligence', key: 'typed' } as const, NOT_TYPING, { shape: 'typed-1' })
+const scope = atom({ plugin: 'amanu-intelligence', key: 'scope' } as const, '' as Scope)
+const NO_RECENTS: string[] = []
+const recents = atom({ plugin: 'amanu-intelligence', key: 'recents' } as const, NO_RECENTS)
 const tab = atom({ plugin: 'amanu-intelligence', key: 'tab' } as const, 'live' as Tab)
 const NO_ACTS: Act[] = []
 const NO_TALLY: Record<string, number> = {}
@@ -157,30 +162,86 @@ async function figure($: EngineInterface): Promise<Savings | null> {
   }
 }
 
-async function find($: EngineInterface, text: string): Promise<void> {
+type Title = { kind: string; path: string; line: number; heading: string }
+type Suggestion = { text: string; kind: string; path: string; line: number }
+
+// Every heading and symbol in the project, held here so a keystroke filters a list and starts no process
+let known: Title[] = []
+
+async function learn($: EngineInterface): Promise<void> {
+  try {
+    const ran = await $.process.run(['python3', `${$.plugin.root}/amanu/recall.py`, 'titles', '--root', await $.session.root()])
+    if (ran.exitCode === 0) known = (JSON.parse(ran.stdout) as [string, string, number, string][]).map(([kind, path, line, heading]) => ({ kind, path, line, heading }))
+  } catch {
+    // no suggestions, and searching still works
+  }
+}
+
+/** Up to eight completions: the person's own searches, then headings that start with, contain, or hold every word typed, then file paths. */
+function suggest(text: string, kind: Scope, mine: string[]): Suggestion[] {
+  const want = text.trim().toLowerCase()
+  if (!want) return []
+  const words = want.split(/\s+/)
+  const rank = (title: string, path = '') => {
+    const name = title.toLowerCase()
+    const i = name.indexOf(want)
+    if (i === 0) return 0
+    if (i > 0) return /\w/.test(name.charAt(i - 1)) ? 2 : 1
+    return words.every(w => name.includes(w)) ? 3 : words.every(w => `${path} ${name}`.toLowerCase().includes(w)) ? 4 : 5
+  }
+  const own = mine.filter(m => m.toLowerCase() !== want && rank(m) < 5).slice(0, 2).map(m => ({ text: m, kind: 'recent', path: '', line: 0 }))
+  const seen = new Set<string>()
+  const found = known
+    .filter(t => (kind === '' || t.kind === kind) && rank(t.heading, t.path) < 5)
+    .sort((a, b) => rank(a.heading, a.path) - rank(b.heading, b.path) || a.heading.length - b.heading.length)
+    .filter(t => !seen.has(t.path + t.heading) && seen.add(t.path + t.heading))
+
+  return [...own, ...found.map(t => ({ text: t.heading, kind: t.kind, path: t.path, line: t.line }))].slice(0, 8)
+}
+
+async function keep($: EngineInterface, list: string[]): Promise<void> {
+  await update($, recents, () => list)
+  try {
+    await $.store.set(`recents ${await $.session.root()}`, list)
+  } catch {
+    // they last for this session
+  }
+}
+
+/** Searches. `picked` is the suggestion that was chosen, which then leads the results. */
+async function find($: EngineInterface, text: string, picked?: Suggestion): Promise<void> {
   const asked = text.trim()
   if (!asked) {
     await update($, search, () => IDLE)
+    await update($, typed, () => NOT_TYPING)
     return
   }
+  await update($, typed, t => ({ ...t, isOpen: false }))
+  const kind = await read($, scope)
   await update($, search, () => ({ text: asked, status: 'busy' as const, hits: [] }))
   let done: Search = { text: asked, status: 'failed', hits: [] }
   try {
     const root = await $.session.root()
     // `--` keeps a search that starts with a dash from being read as an option
     const ran = await $.process.run([
-      'python3', `${$.plugin.root}/amanu/recall.py`, 'query', '--json', '-k', String(LIMIT), '--root', root, '--', asked,
+      'python3', `${$.plugin.root}/amanu/recall.py`, 'query', '--json', '-k', String(LIMIT), ...(kind ? ['--kind', kind] : []), '--root', root, '--', asked,
     ])
     if (ran.exitCode === 0) {
       const hits = (JSON.parse(ran.stdout) as Hit[]).map(hit => ({
         path: hit.path, line: hit.line, kind: hit.kind, heading: hit.heading ?? '', snippet: hit.snippet ?? '',
       }))
+      if (picked?.path) {
+        const isPicked = (hit: Hit) => hit.path === picked.path && hit.heading === picked.text
+        const lead = hits.find(isPicked) ?? { path: picked.path, line: picked.line, kind: picked.kind, heading: picked.text, snippet: '' }
+        hits.splice(0, hits.length, lead, ...hits.filter(hit => !isPicked(hit)).slice(0, LIMIT - 1))
+      }
       done = { text: asked, status: 'done', hits }
     }
   } catch {
     // reported in the pane as a failed search
   }
   await update($, search, now => (now.text === asked ? done : now))
+  if (done.status === 'done') await keep($, [asked, ...(await read($, recents)).filter(r => r !== asked)].slice(0, 6))
 }
 
 /** Runs the web console until the session ends. It opens the browser itself. */
@@ -268,6 +329,13 @@ export const register: Register = (on, options) => {
     await update($, acts, list => list.map(a => (a.calls.length > 0 ? { ...a, calls: [] } : a)))
     measuredAt = await $.clock.now()
     void measure($)
+    void learn($)
+    try {
+      const mine = await $.store.get(`recents ${await $.session.root()}`)
+      if (Array.isArray(mine)) await update($, recents, () => mine.filter((m): m is string => typeof m === 'string'))
+    } catch {
+      // the list starts empty
+    }
     if (options.openPane !== false) void $.ui.open(OPEN)
 
     return next(e)
@@ -357,6 +425,15 @@ export const register: Register = (on, options) => {
     }
 
     return next(e)
+  })
+
+  // Escape closes the suggestions first. With none showing it does what it always does.
+  on('ui.key', { component: 'Pane', requestId: PANE, key: 'escape' }, async ($, e, next) => {
+    const t = await read($, typed)
+    if (!t.isOpen || (await read($, tab)) !== 'recall') return next(e)
+    await update($, typed, () => ({ ...t, isOpen: false }))
+
+    return {}
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -550,7 +627,10 @@ export const register: Register = (on, options) => {
       </Box>
     )
     const history = (kind: 'job' | 'search') => {
-      const rows = before[kind]
+      // the same thing asked again is one row, dated by the latest
+      const times = new Map<string, number>()
+      for (const one of before[kind]) times.set(one.name + one.detail, (times.get(one.name + one.detail) ?? 0) + 1)
+      const rows = before[kind].filter((one, i, all) => all.findIndex(o => o.name === one.name && o.detail === one.detail) === i)
       const live = list.filter(a => isRunning(a) && a.kind === (kind === 'job' ? 'agent' : 'recall'))
       return (
         <Box flexDirection="column">
@@ -568,7 +648,7 @@ export const register: Register = (on, options) => {
                   <Box flexGrow={1} flexShrink={1}>
                     <Text wrap="end" color={C.muted}>{kind === 'job' && <Text color={C.text} weight="semibold">{one.name} </Text>}{one.detail}</Text>
                   </Box>
-                  <Box flexShrink={0}><Text color={C.faint} tabular>{ago(one.at)}</Text></Box>
+                  <Box flexShrink={0}><Text color={C.faint} tabular>{(times.get(one.name + one.detail) ?? 1) > 1 ? `x${times.get(one.name + one.detail)}, ` : ''}{ago(one.at)}</Text></Box>
                 </Box>
               </Button>
             </Box>
@@ -641,52 +721,114 @@ export const register: Register = (on, options) => {
       )
     }
 
-    const recallView = () => (
-      <Box flexDirection="column">
-        {title('Find it, skip re-reading.', '')}
+    const field = await read($, typed)
+    const within = await read($, scope)
+    const mine = await read($, recents)
+    const label = (kind: string) => KINDS.find(one => one.kind === kind)?.name ?? 'Recent'
+    const tint = (kind: string) => KINDS.find(one => one.kind === kind)?.color ?? C.faint
+
+    /** One pressable line under the field. Arrow keys walk these and Enter presses. */
+    const option = (key: string, text: string, face: JSX.Element, tail: JSX.Element | null, picked?: Suggestion) => (
+      <Box key={key} flexDirection="column" width="100%">
         {Rule()}
+        <Button key={`pick-${key}`} label={text} plain onPress={() => { void find($, text, picked) }}>
+          <Box key={`${key}-face`} width="100%" gap={1} justifyContent="space-between" paddingX={1.5} paddingY={isTerminal ? 0 : 0.45} hover={{ backgroundColor: C.raised }}>
+            <Box flexGrow={1} flexShrink={1}>{face}</Box>
+            {tail}
+          </Box>
+        </Button>
+      </Box>
+    )
+    const suggestion = (one: Suggestion, i: number) => {
+      const want = field.text.trim()
+      const from = one.text.toLowerCase().indexOf(want.toLowerCase())
+      const isHit = from >= 0
+      // what was typed stays plain and the part being offered is bold
+      return option(`offer-${i}`, one.text, (
+        <Text wrap="end" color={C.muted}>
+          <Text weight="bold" color={C.text}>{isHit ? one.text.slice(0, from) : one.text}</Text>
+          {isHit ? one.text.slice(from, from + want.length) : ''}
+          <Text weight="bold" color={C.text}>{isHit ? one.text.slice(from + want.length) : ''}</Text>
+          {one.path !== '' && one.path !== one.text && <Text color={C.faint}>  {one.path}</Text>}
+        </Text>
+      ), <Box flexShrink={0}><Text size="caption" color={tint(one.kind)}>{one.kind === 'recent' ? '↺' : '■'} {label(one.kind)}</Text></Box>, one)
+    }
+    const group = (name: string, words: string[], tail: JSX.Element | null) => words.length > 0 && (
+      <Box key={name} flexDirection="column" width="100%">
+        {Rule()}
+        <Box width="100%" justifyContent="space-between" alignItems="center" paddingX={1.5} backgroundColor={C.surface}>
+          <Box paddingY={isTerminal ? 0 : 0.35}><Text size="caption" color={C.faint}>{name}</Text></Box>
+          {tail}
+        </Box>
+        {words.map((w, i) => option(`${name}-${i}`, w, <Text wrap="end" color={C.text}>{w}</Text>, null))}
+      </Box>
+    )
+    const startView = () => {
+      const times = new Map<string, number>()
+      for (const one of before.search) if (one.detail && !mine.includes(one.detail)) times.set(one.detail, (times.get(one.detail) ?? 0) + 1)
+      const often = [...times].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([w]) => w)
+      return (
         <Box flexDirection="column" width="100%">
+          {group('Recent', mine, (
+            <Button key="clear" label="Clear recent searches" plain onPress={() => keep($, [])}>
+              <Box key="clear-face" paddingX={0.8} paddingY={isTerminal ? 0 : 0.2} hover={{ backgroundColor: C.strong }}><Text size="caption" color={C.muted}>Clear</Text></Box>
+            </Button>
+          ))}
+          {group('Claude searched for', often, null)}
+          {mine.length + often.length === 0 && group('Try', TRY, null)}
+        </Box>
+      )
+    }
+
+    const recallView = () => {
+      const isTyping = field.isOpen && field.text.trim() !== ''
+      const offers = isTyping ? suggest(field.text, within, mine) : []
+      const isEmpty = field.isOpen ? field.text.trim() === '' : q.status === 'idle'
+      // the field keeps what is typed until a search is done, so a redraw never overwrites a keystroke
+      const value = q.status === 'busy' && field.text !== q.text ? field.text : q.text
+      const narrow = async (kind: Scope) => {
+        await update($, scope, () => kind)
+        if (!field.isOpen && q.text) void find($, q.text)
+      }
+      return (
+        <Box flexDirection="column" width="100%">
+          <Box width="100%" backgroundColor={C.surface}>
+            {Chip('scope-all', 'All', () => narrow(''), within === '')}
+            {KINDS.map(one => {
+              const n = q.hits.filter(h1 => h1.kind === one.kind).length
+              return Chip(`scope-${one.kind}`, q.status === 'done' && !field.isOpen && n > 0 ? `${one.name} ${n}` : one.name, () => narrow(one.kind), within === one.kind)
+            })}
+          </Box>
+          {Rule()}
           <Box alignItems="center" gap={1} {...inset}>
             <Text color={C.amber} weight="bold">❯</Text>
             <Box flexGrow={1}>
-              <Input key="recall" placeholder="Notes, sessions, code" submitLabel="Search" value={q.text} onSubmit={text => { void find($, text) }} />
+              <Input
+                key="recall" placeholder={within === '' ? 'Search code, notes and sessions' : `Search ${label(within).toLowerCase()}`} submitLabel="Search" value={value}
+                onInput={text => { void update($, typed, () => ({ text, isOpen: true })) }}
+                onSubmit={text => { void find($, text) }}
+              />
             </Box>
           </Box>
-          {Rule()}
-          <Box {...grid}>
-            {KINDS.map(k => {
-              const n = q.hits.filter(one => one.kind === k.kind).length
-              return cell(k.name, q.status === 'done' ? String(n) : '', Meter(n, LIMIT, LIMIT, k.color), k.color)
-            })}
-          </Box>
+          {isTyping && offers.map(suggestion)}
+          {isTyping && offers.length === 0 && <Box {...inset}><Text color={C.muted}>No match by name. Press Enter to search inside files.</Text></Box>}
+          {isEmpty && startView()}
+          {!field.isOpen && q.status === 'busy' && <Box {...inset}><Text color={C.muted}>Searching…</Text></Box>}
+          {!field.isOpen && q.status === 'failed' && <Box {...inset}><Text color={C.danger}>Search did not run. Recall needs Python 3.</Text></Box>}
+          {!field.isOpen && q.status === 'done' && q.hits.length === 0 && (
+            <Box {...inset}><Text color={C.muted}>Nothing found{within === '' ? '' : ` in ${label(within).toLowerCase()}. Try All`}. Try other words.</Text></Box>
+          )}
+          {!field.isOpen && q.hits.length > 0 && <Box flexDirection="column" width="100%">{q.hits.map(hit)}</Box>}
         </Box>
-        {q.status === 'busy' && <Box {...inset}><Text color={C.muted}>Searching…</Text></Box>}
-        {q.status === 'failed' && <Box {...inset}><Text color={C.danger}>Search did not run. Recall needs Python 3.</Text></Box>}
-        {q.status === 'done' && q.hits.length === 0 && <Box {...inset}><Text color={C.muted}>Nothing found. Try other words.</Text></Box>}
-        {q.status === 'idle' && (
-          <Box flexDirection="column">
-            {TRY.map(words => (
-              <Box key={words} flexDirection="column">
-                {Rule()}
-                <Button key={`try-${words}`} label={words} plain onPress={() => { void find($, words) }}>
-                  <Box key={`row-${words}`} width="100%" {...inset} hover={{ backgroundColor: C.raised }}>
-                    <Text color={C.text}><Text color={C.amber}>❯</Text> {words}</Text>
-                  </Box>
-                </Button>
-              </Box>
-            ))}
-          </Box>
-        )}
-        {q.hits.length > 0 && <Box flexDirection="column">{q.hits.map(hit)}</Box>}
-      </Box>
-    )
+      )
+    }
 
     return (
       <Box mono flexDirection="column" width="100%" backgroundColor={C.bg}>
         <Box width="100%" backgroundColor={C.surface}>
           {Chip('tab-live', 'Live', () => update($, tab, () => 'live' as const), now === 'live')}
           {Chip('tab-savings', 'Savings', () => update($, tab, () => 'savings' as const), now === 'savings')}
-          {Chip('tab-recall', 'Recall', () => update($, tab, () => 'recall' as const), now === 'recall')}
+          {Chip('tab-recall', 'Recall', () => { void learn($); return update($, tab, () => 'recall' as const) }, now === 'recall')}
         </Box>
         {pulse($, e, '100%', (await read($, isWorking)) || list.some(isRunning))}
         <Box gap={1} {...inset}>

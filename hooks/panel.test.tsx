@@ -23,6 +23,11 @@ const LOG = {
 }
 const HITS = [{ path: 'amanu/recall.py', line: 198, kind: 'code', heading: 'rrf', snippet: '', score: 1, links: [] }]
 
+const TITLES = [
+  ['code', 'amanu/recall.py', 198, 'rrf'], ['note', 'docs/cap.md', 3, 'Daily cap'], ['code', 'src/worker.js', 57, 'dailyLimit'],
+  ['session', '.sessions/a.md', 1, 'Why the daily cap'],
+]
+
 type Body = Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>
 type Kit = Parameters<Body>[0]
 
@@ -57,7 +62,7 @@ function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = [], hel
   on('session.root', () => ({ value: '/project' }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
-    const out = e.argv.some(a => a.endsWith('savings.py')) ? log : HITS
+    const out = e.argv.some(a => a.endsWith('savings.py')) ? log : e.argv.includes('titles') ? TITLES : HITS
     return { value: { exitCode: out === null ? 1 : 0, stdout: JSON.stringify(out), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('ui.render', ($, e) => {
@@ -217,4 +222,35 @@ test('the recall tool passes each question as its own argument', async ($, on) =
   engine(on, LOG, ran)
   await $.tool.run({ tool: 'mcp__amanu-intelligence__recall', questions: ['where is the cap', '--root /'] } as never)
   expect(ran.at(-1)?.slice(-3)).toEqual(['--', 'where is the cap', '--root /'])
+})
+
+test('typing offers names with their category, and scopes narrow them', async ($, on) => {
+  const ran: string[][] = []
+  engine(on, { ...LOG, recent: { job: [], search: [{ at: 1, name: 'recall', detail: 'where is the cap' }] } }, ran)
+  await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
+  await shows($, { ...PANE, surface: 'desktop' }, /never there/)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const sees = async (text: RegExp) => Boolean(await ui.find({ type: 'Text', text }))
+  await ui.press({ key: 'tab-recall' })
+  expect(await sees(/Claude searched for/)).toBe(true)
+  const before = ran.length
+  await ui.input({ key: 'recall', text: 'dai', kind: 'change' })
+  expect(ran.length).toBe(before) // no process for a keystroke
+  expect(await sees(/^ly cap$/)).toBe(true) // the offered part, on its own and bold
+  expect(await sees(/■ Notes/)).toBe(true)
+  expect(await sees(/dailyLimit/)).toBe(true)
+  await ui.press({ key: 'scope-note' })
+  expect(await sees(/dailyLimit/)).toBe(false)
+  await ui.press({ key: 'pick-offer-0' })
+  expect(ran.some(argv => argv.includes('--kind') && argv.includes('note') && argv.at(-1) === 'Daily cap')).toBe(true)
+  await ui.unmount()
+
+  expect(await shows($, { ...PANE, surface: 'desktop' }, /recall\.py:198/)).toBe(true)
+  expect(await shows($, { ...PANE, surface: 'desktop' }, /docs\/cap\.md:3/)).toBe(true) // the picked one, though recall did not return it
+  const again = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await again.input({ key: 'recall', text: '', kind: 'change' })
+  expect(Boolean(await again.find({ type: 'Text', text: /^Daily cap$/ }))).toBe(true)
+  await again.press({ key: 'clear' })
+  expect(Boolean(await again.find({ type: 'Text', text: /^Recent$/ }))).toBe(false)
+  await again.unmount()
 })

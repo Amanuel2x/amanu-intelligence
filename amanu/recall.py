@@ -286,7 +286,7 @@ def neighbors(path: str, root=".") -> dict:
         return _neighbors(con, rel)
 
 
-def _rank(con: sqlite3.Connection, q: str) -> tuple[list[tuple], dict]:
+def _rank(con: sqlite3.Connection, q: str, kind: str = "") -> tuple[list[tuple], dict]:
     """One phrasing: ([(rowid, score)] best first, {rowid: snippet})."""
     words = re.findall(r"\w+", q)
     words = [w for w in words if w.lower() not in _STOP] or words
@@ -295,22 +295,26 @@ def _rank(con: sqlite3.Connection, q: str) -> tuple[list[tuple], dict]:
     match = " OR ".join(f'"{w}"' for w in words)  # quoted tokens can't be FTS syntax
     rows = con.execute(
         "SELECT rowid, -bm25(chunks, 2.0, 0, 0, 4.0, 1.0, 1.0), snippet(chunks, 4, '', '', '…', 24) "
-        "FROM chunks WHERE chunks MATCH ? ORDER BY 2 DESC LIMIT 50", (match,)).fetchall()
+        "FROM chunks WHERE chunks MATCH ? AND ? IN ('', kind) ORDER BY 2 DESC LIMIT 50", (match, kind)).fetchall()
     ranked = [(r[0], r[1]) for r in rows]
     vec = _embed(q)
     if vec:
-        ranked = rrf([i for i, _ in ranked], _nearest(con, vec))
+        near = _nearest(con, vec)
+        if kind:
+            same = {r[0] for r in con.execute("SELECT rowid FROM chunks WHERE kind = ?", (kind,))}
+            near = [i for i in near if i in same]
+        ranked = rrf([i for i, _ in ranked], near)
     return ranked, {r[0]: r[2] for r in rows}
 
 
-def query(q: str | list[str], k: int = 5, root=".") -> list[dict]:
+def query(q: str | list[str], k: int = 5, root=".", kind: str = "") -> list[dict]:
     """Top k chunks. Several phrasings of one question are each ranked, then fused into one list."""
     index(root)
     phrasings = list(dict.fromkeys([q] if isinstance(q, str) else q))[:PHRASINGS]
     if k < 1:
         return []
     with closing(_connect(root)) as con:
-        results = [_rank(con, p) for p in phrasings]
+        results = [_rank(con, p, kind) for p in phrasings]
         snippets: dict = {}
         for _, found in results:
             for rowid, snippet in found.items():
@@ -328,6 +332,15 @@ def query(q: str | list[str], k: int = 5, root=".") -> list[dict]:
                          "score": round(score, 4),
                          "links": list(dict.fromkeys(near["out"] + near["in"]))[:3]})
     return hits
+
+
+def titles(root=".", limit: int = 5000) -> list[list]:
+    """[kind, path, line, heading] of every section and symbol, to complete a search as it is typed."""
+    index(root)
+    # ponytail: the newest 5,000. A bigger project needs a prefix query per keystroke.
+    with closing(_connect(root)) as con:
+        return [list(r) for r in con.execute(
+            "SELECT kind, path, MIN(line), heading FROM chunks GROUP BY path, heading ORDER BY MAX(rowid) DESC LIMIT ?", (limit,))]
 
 
 def stats(root=".") -> dict:
@@ -399,6 +412,10 @@ def _self_check() -> None:
         assert source([sym], root) == "--- src/auth.py\n5\tdef verify_token(tok):\n6\t    return bool(tok)"
         assert source([top, {**sym, "path": "gone.py"}], root) == "", "notes and missing files add nothing"
 
+        assert {h["kind"] for h in query("tokens billing", root=root)} > {"session"}
+        assert {h["kind"] for h in query("tokens billing", root=root, kind="session")} == {"session"}, "one kind only"
+        assert ["code", "src/auth.py", 5, "verify_token"] in titles(root) and len(titles(root, 2)) == 2
+
         vague, sharp = "reimbursement window length", "refund days"
         assert not query(vague, root=root) and query([vague, sharp], root=root)[0]["path"] == "docs/billing.md"
         assert query([sharp], root=root) == query(sharp, root=root), "one phrasing ranks as before"
@@ -463,17 +480,18 @@ def main(argv: list[str] | None = None) -> int:
     qp = sub.add_parser("query")
     qp.add_argument("text", nargs="+", help=f"one question, up to {PHRASINGS} wordings of it")
     qp.add_argument("-k", type=int, default=5)
+    qp.add_argument("--kind", choices=("code", "note", "session"), default="", help="search one kind only")
     qp.add_argument("--json", action="store_true")
     qp.add_argument("--budget", type=int, default=1200)
     qp.add_argument("--source", action="store_true", help="add the source of the top symbols")
     nb = sub.add_parser("neighbors")
     nb.add_argument("path")
-    for p in (qp, nb, sub.add_parser("stats")):
+    for p in (qp, nb, sub.add_parser("stats"), sub.add_parser("titles")):
         p.add_argument("--root", default=".")
     args = ap.parse_args(argv)
 
     if args.cmd == "query":
-        hits = query(args.text, args.k, args.root)
+        hits = query(args.text, args.k, args.root, args.kind)
         if args.json:
             print(json.dumps(hits, ensure_ascii=False))
         else:
@@ -481,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.source:
                 print(source(hits, args.root))
         return 0
-    fn = {"index": lambda: index(args.root), "stats": lambda: stats(args.root),
+    fn = {"index": lambda: index(args.root), "stats": lambda: stats(args.root), "titles": lambda: titles(args.root),
           "neighbors": lambda: neighbors(args.path, args.root)}[args.cmd]
     print(json.dumps(fn(), ensure_ascii=False))
     return 0

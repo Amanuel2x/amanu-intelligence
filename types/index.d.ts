@@ -32,6 +32,7 @@ export type Act = {
   at: number
   seconds: number | null
 }
+export type Scope = '' | 'code' | 'note' | 'session'
 export type Search = { text: string; status: 'idle' | 'busy' | 'done' | 'failed'; hits: Hit[] }
 
 declare module 'claude-code' {
@@ -39,6 +40,11 @@ declare module 'claude-code' {
     'amanu-intelligence': {
       savings: Shaped<Savings | null>
       search: Shaped<Search>
+      /** What is in the search field, and whether its suggestions are showing. */
+      typed: Shaped<{ text: string; isOpen: boolean }>
+      scope: Scope
+      /** The person's own searches in this project, newest first. */
+      recents: string[]
       tab: Tab
       acts: Shaped<Act[]>
       tally: Shaped<Record<string, number>>

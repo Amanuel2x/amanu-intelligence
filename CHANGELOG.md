@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0
+
+- The Recall tab suggests names as you type and shows which part it is offering, the kind of thing it is and the file it is in. Suggestions come from a list held in memory, so a keystroke starts no process.
+- An empty field shows your recent searches, with Clear, and what Claude searched for most.
+- All, Code, Notes and Sessions narrow the search. `recall.py query --kind` does the same in the terminal.
+- Arrow keys move through the suggestions, Enter picks one and Escape closes them.
+- A search or job that repeats takes one row in the lists on the Live tab.
+
 ## 1.5.1
 
 - The bar shows the last savings figure for the project from its first draw. In 1.5.0 it showed $0.00 for about a second.
