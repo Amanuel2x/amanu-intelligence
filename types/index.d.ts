@@ -6,7 +6,11 @@ export type Savings = {
   replies: number
   days: number
   routes: Route[]
+  jobs?: number
+  searches?: number
 }
+/** A job or a search from an earlier session, read from the local logs. */
+export type Past = { at: number; name: string; detail: string }
 export type Hit = { path: string; line: number; kind: string; heading: string; snippet: string }
 export type Tab = 'live' | 'savings' | 'recall'
 /** One thing Claude did: handed work to an agent, asked recall, loaded a skill, or ran a tool. */
@@ -39,6 +43,8 @@ declare module 'claude-code' {
       acts: Shaped<Act[]>
       tally: Shaped<Record<string, number>>
       openAct: string
+      past: Shaped<{ job: Past[]; search: Past[] }>
+      only: '' | 'job' | 'search'
       context: Shaped<{ tokens: number; window: number }>
       goal: string
       isWorking: boolean

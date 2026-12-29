@@ -3,6 +3,7 @@
 ## 1.5.1
 
 - The bar shows the last savings figure for the project from its first draw. In 1.5.0 it showed $0.00 for about a second.
+- Jobs handed off and Recall searches count the last 30 days as well as this session. Click one for the list. Click a past search to run it again.
 
 ## 1.5.0
 

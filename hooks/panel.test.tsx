@@ -87,6 +87,26 @@ test('with no figure yet the bar says it is counting', async ($, on) => {
   expect(await shows($, site, /\$0\.00/)).toBe(false)
 })
 
+test('the two boxes count past sessions and open into what they counted', async ($, on) => {
+  const ran: string[][] = []
+  engine(on, { ...LOG, jobs: 42, searches: 17, recent: {
+    job: [{ at: 1, name: 'scout', detail: 'Find the old cap' }], search: [{ at: 1, name: 'recall', detail: 'where is the cap' }],
+  } }, ran)
+  await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
+  const site = { ...PANE, surface: 'desktop' } as const
+  expect(await shows($, site, /^42$/)).toBe(true)
+  const ui = await $.ui.mount(site)
+  const sees = async (text: RegExp) => Boolean(await ui.find({ type: 'Text', text }))
+  expect(await sees(/Find the old cap/)).toBe(false)
+  await ui.press({ key: 'only-job' })
+  expect(await sees(/Find the old cap/)).toBe(true)
+  await ui.press({ key: 'only-search' })
+  expect(await sees(/Find the old cap/)).toBe(false)
+  await ui.press({ key: 'past-search-0' })
+  expect(ran.some(argv => argv.at(-1) === 'where is the cap')).toBe(true)
+  await ui.unmount()
+})
+
 test('a loss is called extra, not saved', async ($, on) => {
   engine(on, { ...LOG, saved_usd: -3 })
   await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })

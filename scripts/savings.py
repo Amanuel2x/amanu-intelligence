@@ -11,7 +11,8 @@ The difference is the saving. A subagent on a pricier model counts against it.
 
 It is an estimate. It assumes the main model would have used the same tokens, and it uses
 API list prices, so on a subscription read it as usage and not as money back.
-Prints totals only, never prompt text. Sends nothing anywhere.
+Prints totals only, unless you add --recent, which lists the latest jobs and recall searches
+by their short description. Sends nothing anywhere.
 """
 import argparse
 import bisect
@@ -55,7 +56,24 @@ def cost(model, u):
     return (fresh * p_in + read * p_read + (write - hour) * p_in * 1.25 + hour * p_in * 2 + out * p_out) / 1e6
 
 
-def replies(path, since):
+def note_calls(record, when, calls):
+    """Adds the jobs handed off and recall searches in one record to calls, by id, so a copied session adds none twice."""
+    for b in record["message"].get("content") or []:
+        if not isinstance(b, dict) or b.get("type") != "tool_use" or not isinstance(b.get("input"), dict):
+            continue
+        name, given = b.get("name") or "", b["input"]
+        if name in ("Agent", "Task"):
+            row = ("job", str(given.get("subagent_type") or "agent").split(":")[-1], given.get("description"))
+        elif name.endswith("__recall"):
+            row = ("search", "recall", (given.get("questions") or [""])[0])
+        elif name == "Bash" and (asked := re.search(r"""recall\.py["']?\s+query\s+(?:.*?)(["'])(.+?)\1""", str(given.get("command")))):
+            row = ("search", "recall", asked[2])
+        else:
+            continue
+        calls[b.get("id")] = (when, row[0], row[1], " ".join(str(row[2] or "").split())[:160])
+
+
+def replies(path, since, calls, start):
     """id -> (time, model, usage, agent). One reply spans several records and only the last has its full output count."""
     out = {}
     try:
@@ -69,6 +87,8 @@ def replies(path, since):
                     if r["type"] != "assistant" or m["model"] == "<synthetic>" or not isinstance(m["usage"], dict):
                         continue
                     when = datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00"))
+                    if when >= start:
+                        note_calls(r, when, calls)
                     old = out.get(m["id"])
                     if old is None or (m["usage"].get("output_tokens") or 0) >= (old[2].get("output_tokens") or 0):
                         out[m["id"]] = (when, m["model"], m["usage"], r.get("attributionAgent") or "other")
@@ -79,7 +99,8 @@ def replies(path, since):
     return {k: v for k, v in out.items() if v[0] >= since}
 
 
-def measure(folders, days=30):
+def measure(folders, days=30, recent=0):
+    calls = {}
     since = datetime.now(timezone.utc) - timedelta(days=days)
     seen = set()  # a forked or resumed session copies earlier replies into its own file
     total = defaultdict(float)
@@ -88,7 +109,7 @@ def measure(folders, days=30):
     unpriced = defaultdict(int)
     for folder in folders:
         for main_path in sorted(glob.glob(os.path.join(glob.escape(folder), "*.jsonl"))):
-            main = replies(main_path, datetime.min.replace(tzinfo=timezone.utc))
+            main = replies(main_path, datetime.min.replace(tzinfo=timezone.utc), calls, since)
             line = sorted((w, family(m)) for w, m, _, _ in main.values() if family(m))
             times = [w for w, _ in line]
             for mid, (when, model, usage, _) in main.items():
@@ -101,7 +122,7 @@ def measure(folders, days=30):
                     unpriced[model] += 1
             subs = os.path.join(glob.escape(main_path[:-len(".jsonl")]), "subagents", "**", "*.jsonl")
             for sub in sorted(glob.glob(subs, recursive=True)):
-                for mid, (when, model, usage, agent) in replies(sub, since).items():
+                for mid, (when, model, usage, agent) in replies(sub, since, calls, since).items():
                     if mid in seen:
                         continue
                     seen.add(mid)
@@ -117,6 +138,8 @@ def measure(folders, days=30):
                         row["would"] += would
     saved = total["would"] - total["paid"]
     baseline = total["main"] + total["would"]
+    latest = sorted(calls.values(), reverse=True)
+    of = lambda kind: [c for c in latest if c[1] == kind]  # noqa: E731
     ours = [v for k, v in by_agent.items() if k.startswith("amanu-intelligence:")]
     return {
         "days": days, "prices_as_of": PRICES_AS_OF, "main_usd": total["main"], "subagent_usd": total["paid"],
@@ -125,7 +148,9 @@ def measure(folders, days=30):
         "saved_pct_of_total": 100 * saved / baseline if baseline else 0,
         "saved_by_this_plugins_agents_usd": sum(v["would"] - v["paid"] for v in ours),
         "by_agent": {k: dict(v) for k, v in by_agent.items()}, "by_route": {k: dict(v) for k, v in by_pair.items()},
-        "unpriced_replies": dict(unpriced),
+        "unpriced_replies": dict(unpriced), "jobs": len(of("job")), "searches": len(of("search")),
+        "recent": {kind: [{"at": int(w.timestamp() * 1000), "name": n, "detail": d} for w, _, n, d in of(kind)[:recent]]
+                   for kind in ("job", "search")},
     }
 
 
@@ -177,15 +202,25 @@ def self_check():
             rec("a2", "claude-sonnet-5-6", m, 11),  # main had moved to fable
             rec("a3", "mystery", m, 11),
         ])
+        def used(mid, minute, *blocks):
+            r = rec(mid, "claude-opus-5-6", 0, minute)
+            r["message"]["content"] = [{"type": "tool_use", "id": i, "name": n, "input": g} for i, n, g in blocks]
+            return r
+        job = ("t1", "Agent", {"subagent_type": "x:scout", "description": "Find it"})
+        put("c.jsonl", [used("c1", 3, job, ("t2", "mcp__amanu-intelligence__recall", {"questions": ["where is x", "y"]}))])
+        put("fork.jsonl", [used("c1", 3, job), used("c2", 4, ("t3", "Bash", {"command": 'python3 amanu/recall.py query "daily cap" --root .'}),
+                                                    ("t4", "Bash", {"command": "ls"}))])
         put("s/subagents/workflows/w/b.jsonl", [rec("a1", "claude-sonnet-5-6", m, 1), rec("b1", "claude-fable-5-2", m, 2)])
-        r = measure([d])
+        r = measure([d], recent=1)
     # a1: 20 vs 10, a2: 40 vs 10, b1: 20 vs 40 (a pricier subagent counts against the saving)
     assert (r["subagent_usd"], r["subagent_at_main_model_usd"], r["saved_usd"]) == (60, 80, 20), r
     assert r["main_usd"] == 20 and r["saved_pct_of_total"] == 20 and r["saved_by_this_plugins_agents_usd"] == 10, r
     assert r["unpriced_replies"] == {"mystery": 1}, r
+    assert (r["jobs"], r["searches"]) == (1, 2), "a forked session counts once"
+    assert [(c["name"], c["detail"]) for c in r["recent"]["job"] + r["recent"]["search"]] == [("scout", "Find it"), ("recall", "daily cap")], r
     with tempfile.TemporaryDirectory() as d:
         assert measure([d])["saved_usd"] == 0
-    print("savings self-check OK — prices, cache tiers, duplicates, model switches, losses, unknown models")
+    print("savings self-check OK — prices, cache tiers, duplicates, model switches, losses, unknown models, jobs and searches")
 
 
 def main():
@@ -194,6 +229,7 @@ def main():
     ap.add_argument("--all", action="store_true", help="every project on this machine")
     ap.add_argument("--days", type=int, default=30)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--recent", type=int, default=0, metavar="N", help="with --json, list the latest N jobs and searches")
     ap.add_argument("--self-check", action="store_true")
     a = ap.parse_args()
     if a.self_check:
@@ -204,7 +240,7 @@ def main():
     else:
         path = os.path.realpath(os.path.expanduser(a.project))
         folders, where = [os.path.join(root, re.sub(r"[^A-Za-z0-9]", "-", path))], os.path.basename(path)
-    d = measure(folders, a.days)
+    d = measure(folders, a.days, a.recent)
     print(json.dumps(d, indent=2)) if a.json else show(d, where)
 
 
