@@ -8,7 +8,10 @@
 - Arrow keys move through the suggestions, Enter picks one and Escape closes them.
 - A search or job that repeats takes one row in the lists on the Live tab.
 - The bar, Live and Savings show this session in dollars after every reply, next to what handing work off saved in it. The 30 day figure stays below.
-- Live and Savings show how many times Claude used recall and grep, and the tokens each one returned.
+- Savings draws two lines from your past sessions, the same work all on your main model and what it cost with work handed off. A mark shows when the project first used the plugin.
+- Counters start from the session log, so a pane opened late is not at zero.
+- Live and Savings show how many times Claude used recall, grep and opened a file, and the tokens each one returned. Savings shows the last 30 days next to this session.
+- Figures roll to their next value and keep their columns.
 - Lookup questions tell Claude to use recall first, and a first grep reminds it once.
 - Add to prompt sends the whole function or note section with your next prompt. The box keeps the short name. Delete the name and the section stays home.
 

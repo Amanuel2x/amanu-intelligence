@@ -140,6 +140,8 @@ What this does not prove. No model runs in the benchmark, so it measures context
 
 ### Routing savings
 
+The Savings tab draws this as two lines, before and after, from the session logs you already have. Before is the same tokens priced at your main model. It is a price comparison and not a second run.
+
 ```bash
 python3 scripts/savings.py
 ```

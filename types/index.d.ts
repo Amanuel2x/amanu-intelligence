@@ -8,6 +8,13 @@ export type Savings = {
   routes: Route[]
   jobs?: number
   searches?: number
+  /** [time, cost so far, cost so far had it all run on the main model] */
+  points?: [number, number, number][]
+  /** When this project first used the plugin. */
+  started?: number
+  lookups?: Lookups
+  /** What this plugin's own agents saved, a part of `saved`. */
+  ours?: number
 }
 /** A job or a search from an earlier session, read from the local logs. */
 export type Past = { at: number; name: string; detail: string }
@@ -36,6 +43,9 @@ export type Act = {
 }
 export type Scope = '' | 'code' | 'note' | 'session'
 /** A section picked in the pane, by its `path:line`, with the text Claude will get. */
+/** Calls of one kind, and the tokens they returned in all. */
+export type Lookup = { n: number; tokens: number }
+export type Lookups = { recall: Lookup; grep: Lookup; read: Lookup }
 export type Packed = { spot: string; text: string }
 export type Search = { text: string; status: 'idle' | 'busy' | 'done' | 'failed'; hits: Hit[] }
 

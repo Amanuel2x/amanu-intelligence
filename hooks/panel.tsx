@@ -3,7 +3,8 @@
 import { atom, read, update } from 'claude-code'
 import type { Elements, ElementTable, EngineInterface, Register } from 'claude-code'
 
-import type { Act, Hit, Packed, Past, Savings, Scope, Search, Tab } from '../types'
+import type { Act, Hit, Lookups, Packed, Past, Savings, Scope, Search, Tab } from '../types'
+import { k, usd } from './format'
 
 const PANE = 'amanu'
 const PORT = '4747'
@@ -25,7 +26,7 @@ const TRY = ['what did we decide', 'how to run the tests', 'known problems']
 const LIMIT = 6
 const IDLE: Search = { text: '', status: 'idle', hits: [] }
 
-const savings = atom({ plugin: 'amanu-intelligence', key: 'savings' } as const, null, { shape: 'savings-1' })
+const savings = atom({ plugin: 'amanu-intelligence', key: 'savings' } as const, null, { shape: 'savings-2' })
 const search = atom({ plugin: 'amanu-intelligence', key: 'search' } as const, IDLE, { shape: 'search-2' })
 const NOT_TYPING = { text: '', isOpen: false }
 const typed = atom({ plugin: 'amanu-intelligence', key: 'typed' } as const, NOT_TYPING, { shape: 'typed-1' })
@@ -52,11 +53,9 @@ const isWorking = atom({ plugin: 'amanu-intelligence', key: 'isWorking' } as con
 const isHidden = atom({ plugin: 'amanu-intelligence', key: 'isHidden' } as const, false)
 const isServing = atom({ plugin: 'amanu-intelligence', key: 'isServing' } as const, false)
 
-const usd = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(2)}`
 const headline = (s: Savings) => (s.saved < 0 ? `${usd(-s.saved)} extra` : `${usd(s.saved)} saved`)
 
 const short = (model: string) => model.replace(/^claude-/, '').replace(/-\d{8}$/, '').replace(/\[.*$/, '')
-const k = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k` : String(Math.round(n)))
 const clip = (text: unknown) => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, 160) : '')
 
 /** What a tool call was, from its own input. Only a short label is kept, and only for this session. */
@@ -123,7 +122,8 @@ async function finish($: EngineInterface, id: string, tool: string, agentId: str
       if (output === undefined && a.count === 1) return []
       return [{ ...a, model, found: kind === 'recall' || kind === 'grep' ? lines : null, spots, count: a.count - (output === undefined ? 1 : 0), calls: a.calls.filter(c => c !== id) }]
     }))
-    if (output !== undefined) await update($, tally, t => ({ ...t, '#kept': (t['#kept'] ?? 0) + kept, [`#${kind}`]: (t[`#${kind}`] ?? 0) + 1, [`#${kind}Out`]: (t[`#${kind}Out`] ?? 0) + output.length / 4 }))
+    const as = tool === 'Read' ? 'read' : kind
+    if (output !== undefined) await update($, tally, t => ({ ...t, '#kept': (t['#kept'] ?? 0) + kept, [`#${as}`]: (t[`#${as}`] ?? 0) + 1, [`#${as}Out`]: (t[`#${as}Out`] ?? 0) + output.length / 4 }))
   } catch {
     // the row stays open until the turn ends
   }
@@ -167,7 +167,7 @@ async function tick($: EngineInterface, agentId: string | undefined, usage: (Usa
 async function measure($: EngineInterface): Promise<void> {
   try {
     const root = await $.session.root()
-    const ran = await $.process.run(['python3', `${$.plugin.root}/scripts/savings.py`, '--json', '--recent', '20', '--project', root])
+    const ran = await $.process.run(['python3', `${$.plugin.root}/scripts/savings.py`, '--json', '--recent', '20', '--session', await $.session.id(), '--project', root])
     if (ran.exitCode !== 0) return
     const d = JSON.parse(ran.stdout)
     prices = d.prices ?? {}
@@ -179,6 +179,10 @@ async function measure($: EngineInterface): Promise<void> {
       days: d.days,
       jobs: d.jobs,
       searches: d.searches,
+      points: d.points ?? [],
+      started: d.started ?? 0,
+      lookups: d.lookups,
+      ours: d.saved_by_this_plugins_agents_usd,
       routes: Object.entries(d.by_route as Record<string, { paid: number; would: number }>)
         .map(([name, r]) => ({ name, paid: r.paid, saved: r.would - r.paid }))
         .sort((a, b) => b.saved - a.saved)
@@ -187,6 +191,17 @@ async function measure($: EngineInterface): Promise<void> {
     await update($, savings, () => next)
     await update($, past, () => d.recent ?? NO_PAST)
     await $.store.set(`savings ${root}`, next)
+    // the log holds what this session did before the pane loaded, so the counters start from it
+    const mine = d.session
+    if (!mine) return
+    await update($, live, l => (mine.replies > l.replies ? { ...l, paid: mine.paid, would: mine.would, replies: mine.replies } : l))
+    await update($, tally, t => {
+      const all: Record<string, number> = { ...t, '#kept': Math.max(t['#kept'] ?? 0, mine.kept), '#agent': Math.max(t['#agent'] ?? 0, mine.jobs) }
+      for (const [kind, one] of Object.entries(mine.lookups as Lookups)) {
+        if (one.n > (all[`#${kind}`] ?? 0)) Object.assign(all, { [`#${kind}`]: one.n, [`#${kind}Out`]: one.tokens })
+      }
+      return all
+    })
   } catch {
     // no Python or no logs: the bar and pane say there is nothing to show
   }
@@ -329,6 +344,42 @@ async function serve($: EngineInterface): Promise<void> {
 type Table = ElementTable
 
 /** The moving line. The editor and the phone have no Client, so they go without. */
+/** A figure that rolls to its next value where the surface can animate, and plain text elsewhere. */
+function rolling($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], key: string, value: number, unit: 'usd' | 'tokens', color: string) {
+  const face = (unit === 'usd' ? usd : k)(value)
+  if (e.surface !== 'terminal' && e.surface !== 'desktop') {
+    const { Text } = $.ui.resolve(e)
+    return <Text tabular weight="bold" color={color}>{face}</Text>
+  }
+  const { Client } = $.ui.resolve(e) as Pick<Elements['desktop'], 'Client'>
+  return <Client key={`count-${key}`} module="./count.tsx" props={{ value, unit, color }} width={face.length} height={1} />
+}
+
+/** The two cost lines: before is the same work all on the main model, after is what ran. */
+function lines($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], points: [number, number, number][], started: number) {
+  const alt = `Cost over time. ${usd(points.at(-1)?.[2] ?? 0)} on the main model alone, ${usd(points.at(-1)?.[1] ?? 0)} with work handed off.`
+  if (e.surface === 'terminal') {
+    const { Client } = $.ui.resolve(e) as Pick<Elements['terminal'], 'Client'>
+    return <Client key="chart" module="./chart.tsx" props={{ points, before: C.steel, after: C.amber, start: started }} width="100%" height={7} />
+  }
+  const { Svg } = $.ui.resolve(e) as Pick<Elements['desktop'], 'Svg'>
+  const [w, tall, pad] = [640, 170, 4]
+  const from = points[0]?.[0] ?? 0
+  const span = Math.max(1, (points.at(-1)?.[0] ?? 1) - from)
+  const top = Math.max(0.01, ...points.map(p => Math.max(p[1], p[2])))
+  const x = (at: number) => (((at - from) / span) * (w - 2 * pad) + pad).toFixed(1)
+  const y = (usd: number) => ((1 - usd / top) * (tall - 2 * pad) + pad).toFixed(1)
+  const path = (which: 1 | 2) => points.map(p => `${x(p[0])},${y(p[which])}`).join(' ')
+  const back = [...points].reverse().map(p => `${x(p[0])},${y(p[1])}`).join(' ')
+  const mark = started > from ? `<line x1="${x(started)}" x2="${x(started)}" y1="0" y2="${tall}" stroke="${C.strong}" stroke-width="2" stroke-dasharray="4 5"/>` : ''
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${tall}" viewBox="0 0 ${w} ${tall}">`
+    + [0.25, 0.5, 0.75].map(f => `<line x1="0" x2="${w}" y1="${tall * f}" y2="${tall * f}" stroke="${C.line}"/>`).join('')
+    + `${mark}<polygon points="${path(2)} ${back}" fill="${C.steel}" fill-opacity="0.12"/>`
+    + `<polyline points="${path(2)}" fill="none" stroke="${C.steel}" stroke-width="3" stroke-linejoin="round"/>`
+    + `<polyline points="${path(1)}" fill="none" stroke="${C.amber}" stroke-width="3" stroke-linejoin="round"/></svg>`
+  return <Svg source={source} alt={alt} />
+}
+
 function pulse($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], width: number | string, isBusy: boolean) {
   if (e.surface !== 'terminal' && e.surface !== 'desktop') return null
   const { Client } = $.ui.resolve(e) as Pick<Elements['desktop'], 'Client'>
@@ -598,11 +649,11 @@ export const register: Register = (on, options) => {
       </Box>
     )
 
-    const cell = (name: string, value: string, meter: JSX.Element | null, color: string) => (
+    const cell = (name: string, value: string | JSX.Element, meter: JSX.Element | null, color: string) => (
       <Box key={name} flexDirection="column" flexGrow={1} flexShrink={1} width="33%" gap={isTerminal ? 0 : 0.4} {...inset} backgroundColor={C.surface}>
         <Box justifyContent="space-between" gap={1}>
           <Text color={C.text} wrap="truncate-end">{name}</Text>
-          <Text color={color} weight="bold" tabular>{value}</Text>
+          {typeof value === 'string' ? <Text color={color} weight="bold" tabular>{value}</Text> : value}
         </Box>
         {meter}
       </Box>
@@ -614,25 +665,61 @@ export const register: Register = (on, options) => {
     const gained = here.would - here.paid
     const looked = await read($, tally)
 
-    /** What a lookup costs each way, from the calls Claude made in this session. */
-    const searching = () => {
+    /** Recall, grep and opened files side by side, in columns that hold still while the figures move. */
+    const lookupTable = (head: string, of: Lookups) => {
       const ways = [
-        { name: 'Recall', count: looked['#recall'] ?? 0, out: looked['#recallOut'] ?? 0, color: C.amber },
-        { name: 'Grep', count: looked['#grep'] ?? 0, out: looked['#grepOut'] ?? 0, color: C.faint },
+        { id: 'recall', name: 'Recall', ...of.recall, color: C.amber },
+        { id: 'grep', name: 'Grep', ...of.grep, color: C.muted },
+        { id: 'read', name: 'Open file', ...of.read, color: C.muted },
       ]
-      const total = ways.reduce((sum, w) => sum + w.count, 0)
-      return total > 0 && (
+      const most = Math.max(1, ...ways.map(w => (w.n ? w.tokens / w.n : 0)))
+      return ways.some(w => w.n > 0) && (
         <Box flexDirection="column" width="100%">
           {Rule()}
-          <Box flexDirection="column" gap={isTerminal ? 0 : 0.4} {...inset}>
-            <Text color={C.muted}>How Claude is searching</Text>
+          <Box flexDirection="column" gap={isTerminal ? 0 : 0.5} {...inset}>
+            <Box width="100%" gap={1}>
+              <Box flexGrow={1} flexShrink={1}><Text color={C.text} weight="semibold" wrap="end">{head}</Text></Box>
+              <Box width={6} flexShrink={0} justifyContent="flex-end"><Text size="caption" color={C.faint}>calls</Text></Box>
+              <Box width={11} flexShrink={0} justifyContent="flex-end"><Text size="caption" color={C.faint}>tokens each</Text></Box>
+            </Box>
             {ways.map(w => (
-              <Box key={`way-${w.name}`} gap={1} alignItems="center" width="100%">
-                <Box width={7} flexShrink={0}><Text color={C.text}>{w.name}</Text></Box>
-                <Box flexGrow={1} flexShrink={1}>{Meter(w.count, total, 12, w.color)}</Box>
-                <Box flexShrink={0} justifyContent="flex-end"><Text tabular color={w.color}>{w.count === 0 ? 'none yet' : `${w.count}, ${k(w.out / w.count)} tokens each`}</Text></Box>
+              <Box key={`way-${w.id}`} width="100%" gap={1} alignItems="center">
+                <Box width={10} flexShrink={0}><Text color={w.color}>{w.name}</Text></Box>
+                <Box flexGrow={1} flexShrink={1}>{Meter(w.n ? w.tokens / w.n : 0, most, 12, w.id === 'recall' ? C.amber : C.steel)}</Box>
+                <Box width={6} flexShrink={0} justifyContent="flex-end">{rolling($, e, `${head}-${w.id}-n`, w.n, 'tokens', C.muted)}</Box>
+                <Box width={11} flexShrink={0} justifyContent="flex-end">{w.n ? rolling($, e, `${head}-${w.id}`, w.tokens / w.n, 'tokens', w.color) : <Text color={C.faint}>none yet</Text>}</Box>
               </Box>
             ))}
+          </Box>
+        </Box>
+      )
+    }
+    const one = (kind: string) => ({ n: looked[`#${kind}`] ?? 0, tokens: looked[`#${kind}Out`] ?? 0 })
+    const searching = () => lookupTable('This session', { recall: one('recall'), grep: one('grep'), read: one('read') })
+
+    const benchmark = (points: [number, number, number][], started: number) => {
+      const last = points.at(-1)
+      if (!last) return null
+      const day = (at: number) => new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric' }).replace(' at ', ', ')
+      const side = (name: string, what: string, value: number, color: string) => (
+        <Box key={name} width="100%" gap={1}>
+          <Box width={10} flexShrink={0}><Text color={color} weight="bold" wrap="clip">━ {name}</Text></Box>
+          <Box flexGrow={1} flexShrink={1}><Text color={C.muted} wrap="end">{what}</Text></Box>
+          <Box flexShrink={0}>{rolling($, e, `line-${name}`, value, 'usd', color)}</Box>
+        </Box>
+      )
+      return (
+        <Box flexDirection="column" width="100%">
+          {Rule()}
+          <Box flexDirection="column" gap={isTerminal ? 0 : 0.5} {...inset}>
+            {side('Before', 'all on your main model', last[2], C.steel)}
+            {side('After', 'with work handed off', last[1], C.amber)}
+            {lines($, e, points, started)}
+            <Box width="100%" justifyContent="space-between" gap={1}>
+              <Text size="caption" color={C.faint}>{day(points[0]?.[0] ?? 0)}</Text>
+              <Text size="caption" color={C.faint}>{day(last[0])}</Text>
+            </Box>
+            <Text size="caption" color={C.faint}>{started > (points[0]?.[0] ?? 0) ? `┆ Plugin first used ${day(started)}. ` : ''}Same tokens, priced both ways.</Text>
           </Box>
         </Box>
       )
@@ -644,8 +731,8 @@ export const register: Register = (on, options) => {
           : here.replies > 0 && gained <= -0.005 ? `Subagents cost ${usd(-gained)} more than your main model would have.` : 'At list prices. Savings show here once Claude hands work off.', C.amber)}
         {Rule()}
         <Box {...grid}>
-          {cell('Saved now', usd(gained), Meter(Math.max(0, gained), Math.max(0.01, here.cost + gained), 8, C.amber), gained < 0 ? C.danger : C.amber)}
-          {cell('Kept out', k(Math.max(0, looked['#kept'] ?? 0)), Meter(Math.max(0, looked['#kept'] ?? 0), Math.max(1, (looked['#kept'] ?? 0) + (room.tokens || 0)), 8, C.steel), C.steel)}
+          {cell('Saved now', rolling($, e, 'saved', gained, 'usd', gained < 0 ? C.danger : C.amber), Meter(Math.max(0, gained), Math.max(0.01, here.cost + gained), 8, C.amber), gained < 0 ? C.danger : C.amber)}
+          {cell('Kept out', rolling($, e, 'kept', Math.max(0, looked['#kept'] ?? 0), 'tokens', C.steel), Meter(Math.max(0, looked['#kept'] ?? 0), Math.max(1, (looked['#kept'] ?? 0) + (room.tokens || 0)), 8, C.steel), C.steel)}
         </Box>
         {searching()}
         {Rule()}
@@ -654,7 +741,9 @@ export const register: Register = (on, options) => {
     )
     const monthView = () => has ? (
       <Box flexDirection="column">
-        {title(`${headline(s)}.`, `By sending work to cheaper models. Last ${s.days} days.`, s.saved < 0 ? C.danger : C.amber)}
+        {title(`${headline(s)}.`, `By sending work to cheaper models. Last ${s.days} days.${s.ours ? ` This plugin's own agents saved ${usd(s.ours)} of it.` : ''}`, s.saved < 0 ? C.danger : C.amber)}
+        {benchmark(s.points ?? [], s.started ?? 0)}
+        {s.lookups && lookupTable(`Last ${s.days} days`, s.lookups)}
         {Rule()}
         <Box {...grid}>
           {cell('Subagents', `${s.pctOfSubagents.toFixed(0)}%`, Meter(s.pctOfSubagents, 100, 8, C.amber), C.amber)}

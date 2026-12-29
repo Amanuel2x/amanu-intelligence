@@ -48,6 +48,7 @@ function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = [], hel
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('clock.now', () => ({ value: 1 }))
+  on('session.id', () => ({ value: 's1' }) as never)
   on('session.model', () => ({ value: 'claude-opus-5-6' }))
   on('session.usage', () => ({ value: { startedAt: 0, rateLimits: [], context: { tokens: 60_000, window: 200_000, percent: 30 }, cost: { usd: 5 } } }))
   on('tool.register', (_, e) => ({ value: { tool: `mcp__amanu-intelligence__${e.name}` } }) as never)
@@ -273,7 +274,7 @@ test('every reply moves this session, priced at both models', async ($, on) => {
   expect(await shows($, site, /^\$5\.00 this session/, 'tab-savings')).toBe(true)
   await step('claude-haiku-5-5', 'a1')
   // a million tokens in is $4.00 on Opus and $0.50 on Haiku past 100,000
-  expect(await shows($, site, /^\$3\.50$/)).toBe(true)
+  expect(await shows($, { ...PANE, surface: 'vscode' }, /^\$3\.50$/)).toBe(true)
   expect(await shows($, { ...BAND, surface: 'desktop' }, /\$3\.50 saved now/)).toBe(true)
 })
 
@@ -283,7 +284,7 @@ test('a grep points Claude at recall, once', async ($, on) => {
   expect([await grep(), await grep(), await grep()]).toEqual([1, 0, 0])
   await $.tool.call({ tool: 'mcp__amanu-intelligence__recall', questions: ['where is the cap'] } as never)
   expect([await grep(), await grep()]).toEqual([1, 0])
-  expect(await shows($, { ...PANE, surface: 'desktop' }, /How Claude is searching/)).toBe(true)
+  expect(await shows($, { ...PANE, surface: 'desktop' }, /^This session$/)).toBe(true)
 })
 
 test('an added section goes out with the prompt that names it, once', async ($, on) => {
@@ -309,4 +310,22 @@ test('an added section goes out with the prompt that names it, once', async ($, 
   await add()
   expect((await say('something else')).length).toBe(0) // its name was taken out of the box
   expect((await say('where is the cap enforced'))[0]).toContain('recall')
+})
+
+test('past sessions fill the counters and draw the two lines', async ($, on) => {
+  const lookups = { recall: { n: 4, tokens: 2000 }, grep: { n: 2, tokens: 6000 }, read: { n: 0, tokens: 0 } }
+  engine(on, {
+    ...LOG, points: [[1000, 0, 0], [2000, 10, 16]], started: 1500, lookups,
+    session: { paid: 1, would: 4, replies: 9, kept: 5000, jobs: 3, lookups },
+  })
+  await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
+  for (const surface of ['desktop', 'vscode', 'mobile'] as const) {
+    expect(await shows($, { ...PANE, surface }, /This session/, 'tab-savings')).toBe(true)
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const svg = await ui.find({ type: 'Svg' })
+    expect((svg?.props as { alt: string }).alt).toContain('$16.00 on the main model alone, $10.00 with work handed off')
+    await ui.unmount()
+  }
+  expect(await shows($, { ...BAND, surface: 'desktop' }, /\$3\.00 saved now/)).toBe(true)
+  expect(await shows($, { ...PANE, surface: 'vscode' }, /^500$/)).toBe(true)
 })
