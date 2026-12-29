@@ -44,9 +44,10 @@ function engine(on: Parameters<Body>[1], log: unknown, ran: string[][] = []) {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('clock.now', () => ({ value: 1 }))
   on('session.model', () => ({ value: 'claude-opus-5-6' }))
-  on('tool.call', () => ({ result: {} }))
+  on('session.usage', () => ({ value: { startedAt: 0, rateLimits: [], context: { tokens: 60_000, window: 200_000, percent: 30 } } }))
+  on('tool.call', () => ({ result: {}, text: 'x'.repeat(80_000) }))
   on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: 'a1' }))
-  on('turn.complete', (_, e) => ({}) as never)
+  on('turn.complete', () => ({ text: '' }))
   on('session.root', () => ({ value: '/project' }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
@@ -109,5 +110,14 @@ test('the live view follows an agent and a recall search', async ($, on) => {
 
   await $.tool.call({ tool: 'Bash', command: 'python3 amanu/recall.py query "daily cap" --root .' })
   expect(await shows($, site, /daily cap/)).toBe(true)
-  expect(await shows($, site, /opus-5-6/)).toBe(true)
+  // the main chat read that itself, so nothing was kept out
+  expect(await shows($, site, /kept out/)).toBe(false)
+
+  await $.tool.call({ tool: 'Read', file_path: '/a', agentId: 'a1' } as never)
+  expect(await shows($, site, /^20k tokens kept out/)).toBe(true)
+  await $.turn.complete({ answer: 'y'.repeat(4_000), agentId: 'a1' } as never)
+  expect(await shows($, site, /^19k tokens kept out/)).toBe(true)
+  await $.turn.complete({ answer: '' } as never)
+  expect(await shows($, site, /Without/)).toBe(true)
+  expect(await shows($, site, /40%/)).toBe(true)
 })

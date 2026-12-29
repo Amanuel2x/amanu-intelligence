@@ -31,7 +31,8 @@
 
 ## What's new in 1.4
 
-- The pane has a live view. It shows each job Claude hands off, the model that got it, and every recall search as it happens. Click a row for more.
+- The pane leads with how many tokens stayed out of your main chat, and how full Claude's context is with and without handoffs.
+- Below that is a live view. It shows each job Claude hands off, the model that got it, and every recall search as it happens. Click a row for more.
 - The bar and pane now look like the console.
 
 From 1.3
@@ -188,7 +189,7 @@ It serves on `127.0.0.1` only and makes no outside requests. Edit the four color
 
 ### Bar and pane
 
-The pane has three tabs. Live follows your session as Claude works. Savings shows what cheaper models saved you. Recall searches your project, and a hit can go straight into your prompt.
+The pane has three tabs. Live follows your session as Claude works. It counts what subagents read, takes off the report they sent back, and shows the rest as tokens kept out of your chat. The figure without handoffs is an estimate, since it assumes your main model would have read the same things. Savings shows what cheaper models saved you. Recall searches your project, and a hit can go straight into your prompt.
 
 The bar shows one line above the prompt. While a subagent works, it names the agent, its model and its job. Open brings up the pane and Hide puts the bar away for the session. `/amanu-console` brings both back.
 

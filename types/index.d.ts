@@ -17,6 +17,8 @@ export type Act = {
   detail: string
   model: string
   count: number
+  /** Tokens it read that never entered the main chat, less the report it sent back. */
+  kept: number
   at: number
   seconds: number | null
 }
@@ -31,6 +33,7 @@ declare module 'claude-code' {
       acts: Shaped<Act[]>
       tally: Shaped<Record<string, number>>
       openAct: string
+      context: Shaped<{ tokens: number; window: number }>
       isHidden: boolean
       isServing: boolean
     }
