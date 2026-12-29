@@ -391,3 +391,11 @@ test('the main chat is not offered Grep, and other agents keep it', async ($, on
   expect(await offer({})).toMatchObject({ isOffered: false })
   expect(await offer({ agentId: 'a1', subagentType: 'Explore' })).toMatchObject({ isOffered: true })
 })
+
+test('recall answers even when its process fails to finish', async ($, on) => {
+  on('process.run', () => { throw new Error('timed out') })
+  on('session.root', () => ({ value: '/project' }))
+  for (const input of [{ questions: ['where is x'] }, { exact: 'x' }]) {
+    expect(JSON.stringify(await $.tool.run({ tool: 'mcp__amanu-intelligence__recall', ...input } as never))).toContain('grep in Bash')
+  }
+})

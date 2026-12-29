@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.1
+
+- Recall works on big repos. It no longer indexes folders git ignores. A first index that needs more than 8 seconds saves what it has and carries on at the next search.
+- A search made while the index is being built reads what is there, where it used to fail with a locked database.
+- Repos inside the project folder are searched too, including ones the outer repo ignores.
+- Recall always answers. A run that failed to finish used to leave Claude with an error about a missing hook.
+
 ## 1.6.0
 
 - Recall does exact searches. Pass `exact` for a regex and it lists every match by file and line.

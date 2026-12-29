@@ -27,6 +27,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import time
 import urllib.request
 from array import array
 from concurrent.futures import ThreadPoolExecutor
@@ -46,6 +47,7 @@ OWN_SKILLS = set("amanu amanu-watcher audit compress console dedupe gc goal pres
                  "skill-chooser start".split())
 MAX_BYTES = 1_000_000
 CHUNK_CHARS = 2000
+SECONDS = 8  # one run indexes for this long, saves, and the next run goes on from there
 PHRASINGS = 4  # most wordings of one question that a query fuses
 
 # ponytail: line regexes, not a parser — keyword-less C/Java methods are missed;
@@ -75,7 +77,11 @@ def _connect(root) -> sqlite3.Connection:
     ignore = db.parent / ".gitignore"
     if not ignore.exists():
         ignore.write_text("*\n", encoding="utf-8")  # the index never belongs in a commit
-    con = sqlite3.connect(db, timeout=10)
+    con = sqlite3.connect(db, timeout=12)
+    try:
+        con.execute("PRAGMA journal_mode=WAL")  # a search can read while another run is indexing
+    except sqlite3.OperationalError:
+        pass  # another run holds the file. It stays as it is.
     con.executescript("""
         CREATE VIRTUAL TABLE IF NOT EXISTS chunks USING fts5(
             path, line UNINDEXED, kind UNINDEXED, heading, body, words, tokenize='porter unicode61');
@@ -96,17 +102,40 @@ def _kind(rel: str) -> str | None:
     return "code" if ext in CODE_EXT else None
 
 
+def _git_files(root: Path, depth: int = 0) -> list[str] | None:
+    """What git tracks or would track, nested repos included. None when root is no repo and holds none."""
+    ran = subprocess.run(["git", "-C", str(root), "ls-files", "-coz", "--exclude-standard"], capture_output=True)
+    is_repo = ran.returncode == 0
+    out = [f for f in ran.stdout.decode("utf-8", "replace").split("\0") if f] if is_repo else []
+    # git names a nested repo at most once, as a folder, and not at all when the outer repo ignores it
+    inner = {f.rstrip("/") for f in out if f.endswith("/") or (root / f / ".git").exists()}
+    if depth < 2:
+        inner |= {p.parent.relative_to(root).as_posix() for pat in ("*/.git", "*/*/.git") for p in root.glob(pat)
+                  if not any(part.startswith(".") or part in SKIP_DIRS for part in p.parent.relative_to(root).parts)}
+        out = [f for f in out if f.rstrip("/") not in inner]
+        for d in sorted(inner):
+            if (root / d / ".git").exists() and not (root / d).is_symlink():
+                out += [f"{d}/{f}" for f in _git_files(root / d, depth + 1) or []]
+    return sorted(set(out)) if is_repo else None
+
+
 def _walk(root: Path) -> dict[str, int]:
-    """Repo-relative path -> mtime_ns. Symlinks are skipped: they can leave the repo."""
-    out = {}
-    for base, dirs, names in os.walk(root):
+    """Repo-relative path -> mtime_ns, without what git ignores. Symlinks are skipped: they can leave the repo."""
+    listed = _git_files(root)
+    names = []
+    own = (root / "skills/THIRD_PARTY_NOTICES.md").is_file()
+    # session logs are often ignored by git and are still this project's memory
+    for base, dirs, files in os.walk(root) if listed is None else [x for d in (".sessions",) for x in os.walk(root / d)]:
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
-        if base == os.path.join(root, "skills") and "THIRD_PARTY_NOTICES.md" in names:
-            dirs[:] = [d for d in dirs if d in OWN_SKILLS]
-        for name in names:
-            full = os.path.join(base, name)
-            if not os.path.islink(full) and os.path.isfile(full):
-                out[Path(os.path.relpath(full, root)).as_posix()] = os.stat(full).st_mtime_ns
+        names += [Path(os.path.relpath(os.path.join(base, f), root)).as_posix() for f in files]
+    out = {}
+    for rel in names + (listed or []):
+        parts = rel.split("/")
+        if SKIP_DIRS & set(parts[:-1]) or (own and parts[0] == "skills" and len(parts) > 2 and parts[1] not in OWN_SKILLS):
+            continue
+        full = os.path.join(root, rel)
+        if not os.path.islink(full) and os.path.isfile(full):
+            out[rel] = os.stat(full).st_mtime_ns
     for full in Path(root).glob(".amanu/digest/*.md"):  # gc's session summaries, the one part of .amanu indexed
         if full.is_file() and not full.is_symlink():
             out[full.relative_to(root).as_posix()] = full.stat().st_mtime_ns
@@ -243,19 +272,32 @@ def index(root=".") -> dict:
     root = Path(root).resolve()
     if not root.is_dir():
         raise NotADirectoryError(root)
+    began, left = time.monotonic(), 0
     present = _walk(root)
     wanted = {p: m for p, m in present.items() if _kind(p)}
     with closing(_connect(root)) as con, con:
-        con.execute("BEGIN IMMEDIATE")  # lock before reading, or two runs at once insert the same file
+        try:
+            con.execute("BEGIN IMMEDIATE")  # lock before reading, or two runs at once insert the same file
+        except sqlite3.OperationalError:  # another run is still indexing. Search what it has saved.
+            have = con.execute("SELECT COUNT(*) FROM files").fetchone()[0]
+            return {"indexed": 0, "removed": 0, "files": len(wanted), "left": max(1, len(wanted) - have)}
         known = dict(con.execute("SELECT path, mtime FROM files"))
         changed = [p for p, m in wanted.items() if known.get(p) != m]
         removed = [p for p in known if p not in wanted]
+        if len(removed) + sum(p in known for p in changed) > 200:  # each delete scans the whole table, so start over
+            for table in ("vecs", "chunks", "files", "refs"):
+                con.execute(f"DELETE FROM {table}")
+            known, changed = {}, list(wanted)
+            removed = []
         # ponytail: each delete scans the FTS table; add a path->rowid table if reindex drags.
         for path in removed + [p for p in changed if p in known]:
             con.execute("DELETE FROM vecs WHERE id IN (SELECT rowid FROM chunks WHERE path = ?)", (path,))
             for table, col in (("chunks", "path"), ("files", "path"), ("refs", "src")):
                 con.execute(f"DELETE FROM {table} WHERE {col} = ?", (path,))
-        for path in changed:
+        for done, path in enumerate(changed):
+            if time.monotonic() - began > SECONDS:
+                left = len(changed) - done
+                break
             con.execute("INSERT INTO files VALUES (?, ?)", (path, wanted[path]))
             try:
                 if (root / path).stat().st_size > MAX_BYTES:
@@ -277,7 +319,7 @@ def index(root=".") -> dict:
         if changed or removed:
             _relink(con, present)
         _embed_missing(con)
-    return {"indexed": len(changed), "removed": len(removed), "files": len(wanted)}
+    return {"indexed": len(changed) - left, "removed": len(removed), "files": len(wanted), "left": left}
 
 
 def _neighbors(con: sqlite3.Connection, path: str) -> dict:
@@ -314,9 +356,10 @@ def _rank(con: sqlite3.Connection, q: str, kind: str = "") -> tuple[list[tuple],
     return ranked, {r[0]: r[2] for r in rows}
 
 
-def query(q: str | list[str], k: int = 5, root=".", kind: str = "") -> list[dict]:
+def query(q: str | list[str], k: int = 5, root=".", kind: str = "", fresh: bool = True) -> list[dict]:
     """Top k chunks. Several phrasings of one question are each ranked, then fused into one list."""
-    index(root)
+    if fresh:
+        index(root)
     phrasings = list(dict.fromkeys([q] if isinstance(q, str) else q))[:PHRASINGS]
     if k < 1:
         return []
@@ -460,8 +503,8 @@ def _braces(glob: str) -> list[str]:
 
 def _files(root: Path) -> list[str]:
     """Every file grep would be asked about: what git tracks or would track, else the walk."""
-    ran = subprocess.run(["git", "-C", str(root), "ls-files", "-coz", "--exclude-standard"], capture_output=True)
-    found = ran.stdout.decode("utf-8", "replace").split("\0") if ran.returncode == 0 else list(_walk(root))
+    found = _git_files(root)
+    found = list(_walk(root)) if found is None else found
     return sorted({f for f in found if f and not Path(f).name.startswith(".env")})
 
 
@@ -677,7 +720,7 @@ def _self_check() -> None:
         put(".sessions/2026-01-01.md", "# Session\nWe decided to rotate tokens weekly.\n")
         put("src/auth.py", '"""Auth helpers."""\nimport os\n\n\ndef verify_token(tok):\n    return bool(tok)\n')
         put("node_modules/x.md", "refund refund refund\n")
-        assert index(root) == {"indexed": 4, "removed": 0, "files": 4}
+        assert index(root) == {"indexed": 4, "removed": 0, "files": 4, "left": 0}
         assert index(root)["indexed"] == 0, "unchanged files are not re-read"
 
         top = query("what is the refund policy", root=root)[0]
@@ -763,6 +806,25 @@ def _self_check() -> None:
         assert "1 match in" in shell(r'grep -rn "x | 1" .', root, root), "a plain | in a basic pattern"
         assert "2 matches in 2" in shell(r"grep -rn 'def cap\|daily' . | head -5", root, root)
         assert "1 match in" in shell("cd src && grep -nE 'def (cap|x)' a.py 2>/dev/null", root, root)
+        def git(*a, at=root):
+            subprocess.run(["git", "-C", str(at), *a], check=True, capture_output=True)
+        git("init", "-q")
+        (root / ".gitignore").write_text("data/\ninner/\n.sessions/\n", encoding="utf-8")
+        for rel in ("data/dump.py", "inner/app.py", "loose/lib.py", ".sessions/log.md"):
+            (root / rel).parent.mkdir(exist_ok=True)
+            (root / rel).write_text("# Log\ndef capped():\n    pass\n", encoding="utf-8")
+        for repo in ("inner", "loose"):
+            git("init", "-q", at=root / repo)
+        assert {"inner/app.py", "loose/lib.py"} <= set(_files(root)) and "data/dump.py" not in _files(root), "nested repos count, ignored folders do not"
+        assert "inner/app.py" in exact("capped", root) and {".sessions/log.md", "inner/app.py"} <= set(_walk(root)) and "data/dump.py" not in _walk(root)
+        global SECONDS
+        was, SECONDS = SECONDS, -1
+        first = index(root)
+        SECONDS = was
+        assert first["left"] == first["files"] and index(root)["left"] == 0, "a run out of time saves, and the next one goes on"
+        with closing(_connect(root)) as busy:  # a search while another run holds the lock
+            busy.execute("BEGIN IMMEDIATE")
+            assert query("capped", root=root, fresh=False)
         for no in ("npm test && grep -rn cap .", "grep -rn cap /etc", "grep -rvn cap .", "grep -rn cap . > out", 'grep -rn "$X" .',
                    "cat a | grep cap", "grep -rn cap .; rm b.md", "grep -rn '(' . -E", "grep cap", "grep -c cap src/a.py", "grep -n cap ../x"):
             try:
@@ -823,13 +885,16 @@ def main(argv: list[str] | None = None) -> int:
             return 3
         return 0
     if args.cmd == "query":
-        hits = query(args.text, args.k, args.root, args.kind)
+        left = index(args.root)["left"]
+        hits = query(args.text, args.k, args.root, args.kind, fresh=False)
         if args.json:
             print(json.dumps(hits, ensure_ascii=False))
         else:
             print(render(hits, args.budget) or ("no hits" if not hits else "hits exceed --budget; raise it"))
             if args.source:
                 print(source(hits, args.root))
+            if left:
+                print(f"The index is still being built, with {left} files to go. Ask again for the rest, or pass exact, which needs no index.")
         return 0
     fn = {"index": lambda: index(args.root), "stats": lambda: stats(args.root), "titles": lambda: titles(args.root),
           "blocks": lambda: blocks(args.spots, args.root),
