@@ -59,8 +59,6 @@ export type Act = {
 export type Work = { changed: string[]; untested: string[]; tests: '' | 'passed' | 'failed' }
 /** What the stronger model said about the change, or null when it has not looked. */
 export type Checking = { verdict: 'validated' | 'rejected' | 'inconclusive'; right: number | null; problem: string; by: string } | null
-/** Checks in this project so far, and what they cost at list price. */
-export type Checks = { n: number; rejected: number; unsure: number; fixed: number; usd: number }
 export type Scope = '' | 'code' | 'note' | 'session'
 /** A section picked in the pane, by its `path:line`, with the text Claude will get. */
 /** Calls of one kind, and the tokens they returned in all. */
@@ -94,7 +92,6 @@ declare module 'claude-code' {
       goal: string
       work: Shaped<Work>
       checked: Shaped<Checking>
-      checks: Shaped<Checks>
       /** The last next step that was taken or skipped, so it is not offered again. */
       skipped: string
       isWorking: boolean

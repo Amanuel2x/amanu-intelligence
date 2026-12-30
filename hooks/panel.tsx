@@ -3,7 +3,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Elements, ElementTable, EngineInterface, Register } from 'claude-code'
 
-import type { Audit, Usage as Habits, Act, Checking, Checks, Hit, Lookups, Packed, Past, Savings, Scope, Search, Tab } from '../types'
+import type { Audit, Usage as Habits, Act, Checking, Hit, Lookups, Packed, Past, Savings, Scope, Search, Tab } from '../types'
 import { above, asked as takeNote, begin as remember, check, desk, FIXER, jot, takeOver } from './check'
 import type { Desk } from './check'
 import { k, usd } from './format'
@@ -60,8 +60,6 @@ const live = atom({ plugin: 'amanu-intelligence', key: 'live' } as const, NO_LIV
 const goal = atom({ plugin: 'amanu-intelligence', key: 'goal' } as const, '')
 const work = atom({ plugin: 'amanu-intelligence', key: 'work' } as const, NO_WORK, { shape: 'work-1' })
 const checked = atom({ plugin: 'amanu-intelligence', key: 'checked' } as const, null as Checking, { shape: 'checked-1' })
-const NO_CHECKS: Checks = { n: 0, rejected: 0, unsure: 0, fixed: 0, usd: 0 }
-const checks = atom({ plugin: 'amanu-intelligence', key: 'checks' } as const, NO_CHECKS, { shape: 'checks-1' })
 const skipped = atom({ plugin: 'amanu-intelligence', key: 'skipped' } as const, '')
 const isWorking = atom({ plugin: 'amanu-intelligence', key: 'isWorking' } as const, false)
 const isHidden = atom({ plugin: 'amanu-intelligence', key: 'isHidden' } as const, false)
@@ -429,17 +427,20 @@ async function inspect($: EngineInterface, job: Desk, by: string) {
   if (!found) return null
   await update($, checked, () => ({ verdict: found.verdict, right: found.right, problem: found.problem, by }))
   const cost = (found.usage && price(`${by}-5-6`, found.usage)) ?? 0
-  await count($, root, c => ({ ...c, n: c.n + 1, usd: c.usd + cost, rejected: c.rejected + Number(found.verdict === 'rejected'), unsure: c.unsure + Number(found.verdict === 'inconclusive') }))
+  await record($, root, list => [...list, { at, by, verdict: found.verdict, right: found.right, problem: found.problem, usd: cost, seconds: Math.round((now - at) / 1000), fix: null }])
+  if (found.verdict === 'inconclusive') $.ui.toast(`${by} could not tell if the change is right. ${found.problem}`)
   return found
 }
 
-async function count($: EngineInterface, root: string, add: (c: Checks) => Checks) {
+/** Keeps every verdict in the project, so anyone can see how often it was right and what it cost. */
+async function record($: EngineInterface, root: string, change: (list: object[]) => object[]) {
+  const path = `${root}/.amanu/checks.json`
   try {
-    const all = add(((await $.store.get(`checks ${root}`)) as Checks | undefined) ?? NO_CHECKS)
-    await $.store.set(`checks ${root}`, all)
-    await update($, checks, () => all)
+    if (!(await $.fs.exists(`${root}/.amanu/.gitignore`))) await $.fs.write(`${root}/.amanu/.gitignore`, '*\n')
+    const old: unknown = (await $.fs.exists(path)) ? JSON.parse(await $.fs.read(path)) : []
+    await $.fs.write(path, `${JSON.stringify(change(Array.isArray(old) ? old : []).slice(-200), null, 1)}\n`)
   } catch {
-    // the count misses one
+    // the record misses one
   }
 }
 
@@ -447,12 +448,10 @@ async function count($: EngineInterface, root: string, add: (c: Checks) => Check
 async function escalate($: EngineInterface, job: Desk, found: NonNullable<Awaited<ReturnType<typeof inspect>>>, signal?: AbortSignal): Promise<string> {
   const root = await $.session.root()
   const done = await takeOver($, job, root, found, signal)
+  await record($, root, list => list.map((c, i) => (i === list.length - 1 ? { ...c, fix: !done ? 'did not run' : done.isChanged ? 'changed' : 'left as it was', kept: done?.kept } : c)))
   const why = `${found.by} read the change and rejected it. ${found.problem}`
   if (!done) return `[Amanu check] ${why} The hand-off to ${found.by} did not run. Do not call this done. Tell the user what the check found, in two lines.`
-  if (done.isChanged) {
-    await count($, root, c => ({ ...c, fixed: c.fixed + 1 }))
-    await update($, checked, () => null)
-  }
+  if (done.isChanged) await update($, checked, () => null)
   return `[Amanu check] ${why} ${found.by} then took over and ${done.isChanged ? `changed the files. Your version is kept in ${done.kept}` : 'left the files as they were'}. Its report follows.\n${done.report}\nChange nothing more. Tell the user in three lines at most what was wrong, what the files do now and which tests ran. Say that nobody has checked the second version.`
 }
 

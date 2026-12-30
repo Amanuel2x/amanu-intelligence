@@ -19,8 +19,8 @@ function world(on: Kit[1], answer: string | null, model = 'claude-haiku-5-5', na
   on('clock.now', () => ({ value: 1000 }))
   on('fs.exists', () => ({ value: true }))
   on('fs.write', (_, e) => { seen.kept.push(e.path); return { value: undefined } as never })
-  on('store.get', () => ({ value: undefined }))
-  on('store.set', () => ({ value: undefined }) as never)
+  on('fs.read', () => ({ value: '[]' }))
+  on('ui.toast', () => ({ value: undefined }) as never)
   on('process.run', (_, e) => {
     const line = JSON.stringify(e)
     const stdout = line.includes('"stash"') ? BASE : line.includes('"diff"') ? diff : ''
@@ -116,6 +116,7 @@ test('a pass, a doubt or no answer sends nothing up', { options: { check: true }
   expect(await stop($)).toBe('')
   expect(seen.asked.length).toBe(1)
   expect(seen.agents.length).toBe(0)
+  expect(seen.kept.at(-1)).toContain('.amanu/checks.json')
 })
 
 test('the top model and a change with no code cost nothing', { options: { check: true } }, async ($, on) => {
