@@ -467,38 +467,7 @@ def _tests_for(path: str, name: str, root: Path, files: list[str]) -> str:
     return f"tests: {found[0]}" + (f", {name} at line {', '.join(at)}" if at else "")
 
 
-def _uses(path: str, line: int, name: str, root: Path, most: int = 6) -> str:
-    """Where else `name` is defined and who uses it, tests left out. A fix often has to reach these too."""
-    if not re.fullmatch(r"\w{4,}", name) or name.startswith("__"):
-        return ""
-    ran = subprocess.run(["git", "-C", str(root), "grep", "-nIwF", "--untracked", "-e", name], capture_output=True)
-    if ran.returncode != 0 or len(ran.stdout) > 400_000:  # no repo, no match, or a word used everywhere
-        return ""
-    defs, uses = [], []
-    for row in ran.stdout.decode("utf-8", "replace").splitlines():
-        f, _, rest = row.partition(":")
-        n, _, text = rest.partition(":")
-        if _kind(f) != "code" or IS_TEST.search(f) or not n.isdigit() or (f == path and int(n) == line):
-            continue
-        s = text.strip()
-        if any((m := rx.match(text)) and m[1] == name for rx in _DEFS):
-            defs.append((f, int(n)))
-        elif not s.startswith(("#", "//", "*", "import ", "from ", '"', "'")) and s.strip("\"', ") != name:
-            uses.append((f, int(n)))
-    near = lambda x: (x[0] != path, -len(os.path.commonprefix([x[0], path])), x)
-    out = []
-    for label, spots in ((f"{name} is also defined at", defs), (f"{name} is used at", uses)):
-        if spots:
-            spots.sort(key=near)
-            rest = f" and {len(spots) - most} more" if len(spots) > most else ""
-            by: dict[str, list[str]] = {}
-            for f, n in spots[:most]:
-                by.setdefault(f, []).append(str(n))
-            out.append(f"{label} " + "; ".join(f"{f}:{','.join(n)}" for f, n in by.items()) + rest)
-    return "\n".join(out)
-
-
-def source(hits: list[dict], root=".", files: int = 3, lines: int = 90, budget: int = 180) -> str:
+def source(hits: list[dict], root=".", files: int = 3, lines: int = 90, budget: int = 150) -> str:
     """Numbered source of the first few symbols, whole when they fit, so the reader need not open the files."""
     out, root = [], Path(root)
     # a hit headed by its own path is a whole file, not a symbol. Tests come after the code they test.
@@ -513,9 +482,8 @@ def source(hits: list[dict], root=".", files: int = 3, lines: int = 90, budget: 
         if start >= len(text):
             continue
         end = _end(text, start, False)
-        # the first gets the most room. The others come whole when they fit, and as a look when they do not.
-        room = min(budget, lines if not out else 60)
-        body = text[start:end if end - start <= room else start + (room if not out else min(room, 24))]
+        # the first gets the room, the others a look
+        body = text[start:min(end, start + min(budget, lines if not out else 24))]
         while body and not body[-1].strip():
             body.pop()
         budget -= len(body)
@@ -528,8 +496,8 @@ def source(hits: list[dict], root=".", files: int = 3, lines: int = 90, budget: 
                 with closing(_connect(root)) as con:
                     known = [r[0] for r in con.execute("SELECT path FROM files")]
             found = _tests_for(h["path"], h["heading"], root, known)
-            uses = "" if os.environ.get("AMANU_NO_USES") else _uses(h["path"], h["line"], h["heading"], root)
-            out[0] += "".join("\n" + x for x in (found, uses) if x)
+            if found:
+                out[0] += "\n" + found
     return "\n".join(out)
 
 
