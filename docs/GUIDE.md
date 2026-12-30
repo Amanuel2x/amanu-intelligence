@@ -465,7 +465,7 @@ Amanu Intelligence itself is the **router** and the **research stage** — the t
 | Bar and pane | What Claude is doing right now, what you saved, and recall search, beside the chat. |
 | `savings.py` | What cheaper models saved you, from your own logs. |
 | `console` | A local GUI for recall, usage and the stack. |
-| Prompt hook | Reminds Claude to route real tasks. Stays quiet on "ok" and "ship it". |
+| Plan first | Off by default. Holds edits, commands and agents on a long, vague or risky request until skill-chooser and the skills for its level have loaded. Level 1 loads one, level 2 loads two, level 3 loads a plan and then a review before a commit. Stays quiet on small and exact ones. Set `chooser` to true to turn it on. |
 | Fix agent | Sentry alert in, pull request out. Setup is in [persistent/sentry-agent](../persistent/sentry-agent/README.md). |
 | `amanu` and `amanu-watcher` | The ticket lanes. See the [guide](#top). |
 

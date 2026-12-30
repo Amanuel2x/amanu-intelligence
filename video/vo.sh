@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates the eight voice-over lines in public/vo/ with OmniVoice, on this machine,
+# Regenerates the nine voice-over lines in public/vo/ with OmniVoice, on this machine,
 # through the runtime the VoiceStudio desktop app installs (open the app once to set it up).
 # Nothing of VoiceStudio or the model is copied into this repo.
 set -euo pipefail
@@ -18,17 +18,18 @@ SPEED = 0.82   # the model reads fast; this is close to the pace of the picture
 REF_TEXT = "Development and maintenance, in one loop. This is the voice for the whole film."
 # A list is several phrases with a pause between them. "M. I. T." is spelled out so it is read as letters.
 LINES = {
-    "1-over": ["Every session, your agent starts over."],
-    "2-title": ["Amanu Intelligence.", "One point oh."],
-    "3-knows": ["It already knows your project."],
+    "1-over": ["People keep asking how I ship so much.", "Here's what I use."],
+    "2-title": ["Amanu Intelligence.", "One index for your whole project."],
+    "3-knows": ["Your code, notes, sessions and research.", "One local index."],
     "4-ask": ["Ask.", "Don't grep."],
-    "5-routes": ["One prompt.", "Three routes."],
-    "6-cleans": ["It cleans up after itself."],
-    "7-loop": ["Development and maintenance.", "One loop."],
-    "8-yours": ["Free. M. I. T. licensed. Yours."],
+    "5-swe": ["Forty out of fifty real GitHub issues.", "Toe to toe with plain Claude."],
+    "6-wins": ["Faster.", "Cheaper.", "Free."],
+    "7-routes": ["One prompt.", "Three routes."],
+    "8-loop": ["Development and maintenance.", "One loop."],
+    "9-yours": ["Free. M. I. T. licensed. Yours."],
 }
 # Seconds from the start of a line to the start of each later phrase: it lands with its on-screen copy.
-STARTS = {"2-title": [57 / 30], "4-ask": [27 / 30], "5-routes": [120 / 30], "7-loop": [75 / 30]}
+STARTS = {"1-over": [85 / 30], "2-title": [57 / 30], "3-knows": [102 / 30], "4-ask": [27 / 30], "5-swe": [142 / 30], "6-wins": [40 / 30, 80 / 30], "7-routes": [92 / 30], "8-loop": [75 / 30]}
 
 torch.manual_seed(7)
 # ponytail: CPU only. On Apple GPUs this build's decoder fails with an index error; ten seconds a line is fine.

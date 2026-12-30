@@ -491,3 +491,24 @@ test('every button in the pane does something', async ($, on) => {
   expect(filled.at(-1)?.length).toBeGreaterThan(40)
   await usage.unmount()
 })
+
+test('a vague request passes untouched unless the chooser option is on', async ($, on) => {
+  engine(on, LOG)
+  const sent = (await $.prompt.submit({ text: 'make the whole thing look better', wait: false, origin: { kind: 'composer' } } as never)) as { context?: string[] }
+  expect(sent.context?.join(' ') ?? '').toBe('')
+  expect(((await $.tool.call({ tool: 'Bash', command: 'ls' } as never)) as { deny?: string }).deny ?? '').toBe('')
+})
+
+test('a vague request holds edits until skill-chooser ran, and a notice does not', { options: { chooser: true } }, async ($, on) => {
+  engine(on, LOG)
+  const say = async (text: string, kind = 'composer') => ((await $.prompt.submit({ text, wait: false, origin: { kind } } as never)) as { context?: string[] }).context?.join(' ') ?? ''
+  const run = async (tool: string, input: object) => ((await $.tool.call({ tool, ...input } as never)) as { deny?: string }).deny ?? ''
+  expect(await say('make the whole thing look better', 'task-notification')).toBe('') // nobody typed it
+  expect(await run('Bash', { command: 'ls' })).toBe('')
+  expect(await say('make the whole thing look better')).toContain('skill-chooser')
+  expect(await run('Bash', { command: 'ls' })).toContain('skill-chooser')
+  expect(await run('Skill', { skill: 'amanu-intelligence:skill-chooser' })).toBe('')
+  expect(await run('Bash', { command: 'ls' })).toContain('frontend-design-direction') // the level's own skill comes next
+  expect(await run('Skill', { skill: 'amanu-intelligence:frontend-design-direction' })).toBe('')
+  expect(await run('Bash', { command: 'ls' })).toBe('')
+})

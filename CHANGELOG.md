@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.9.0
+
+- New option, off by default. Turn on `chooser` in `/plugin` and a long or vague request starts with skill-chooser. Claude can read and ask, but edits, commands and agents wait until it has run. Short, exact and everyday prompts pass untouched.
+- It loads once a session. Later requests get one line that points back to it. Claude is stopped twice at most, so a session without the Skill tool never gets stuck.
+- Requests have three levels, and the level picks skills that belong together. Level 1 is one open question and loads the lead skill for that kind of work. Level 2 has many parts and adds a supporting skill. Level 3 touches logins, payments, secrets or data migrations, or spans three kinds of work at length. It loads the plan skill first, and a commit or push waits for a review skill.
+- The links between skills are in `hooks/levels.ts`. `test.sh` checks that every skill named there exists.
+- It is off because it is not free and a better outcome is not shown yet. On a login task with Haiku, 6 runs a side, level 3 passed 62 of 78 checks against 60 with this turned off, for about twice the cost. On a report task both sides passed every check and level 2 cost about 40% more.
+- A new launch film, with the 1.8.0 results in it.
+
 ## 1.8.1
 
 - The bar sees Django and SymPy test runs, such as `python tests/runtests.py` and `python bin/test`. It kept saying Test it after they passed.

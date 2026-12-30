@@ -116,6 +116,8 @@ Open brings up the pane beside the chat.
 | `AMANU_NO_STATE=1` | The project brief at session start |
 | `AMANU_NO_TAG=1` | The line `Powered by Amanu Intelligence` on commits and pull requests |
 
+One option is off until you turn it on. `chooser` in `/plugin` makes Claude plan and load matching skills before a long, vague or risky request. In my tests it cost 40% to 100% more and I could not show better results yet.
+
 The guard reads shell commands, so it cannot see inside a script that deletes files by itself. Keep your backups. Recall does not read your Read deny rules, so keep secrets in files git ignores.
 
 ## More

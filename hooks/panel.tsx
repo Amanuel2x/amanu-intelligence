@@ -5,6 +5,7 @@ import type { Elements, ElementTable, EngineInterface, Register } from 'claude-c
 
 import type { Audit, Usage as Habits, Act, Hit, Lookups, Packed, Past, Savings, Scope, Search, Tab } from '../types'
 import { k, usd } from './format'
+import { gate } from './gate'
 import { memory, note, refusal } from './guard'
 import { asRecall, isElsewhere } from './lookup'
 import { add, next as nextStep, NO_WORK } from './next'
@@ -529,6 +530,7 @@ const FROM_INDEX = 'Answered from the project index'
 export const register: Register = (on, options) => {
   // ponytail: kept in the module, so a reload or a resumed session asks for one more look
   const seen = options.guard === false ? null : memory()
+  const plan = options.chooser === true ? gate() : null // off by default, it costs more and no gain is shown yet
   let measuredAt = 0
   let greps = 0 // main-chat searches by grep since recall was last used
   const answered = new Set<string>() // searches recall has answered. Sent again word for word, one runs as written.
@@ -608,6 +610,8 @@ export const register: Register = (on, options) => {
       const picked = await read($, packed)
       const asked = asGoal(picked.reduce((text, p) => text.replace(p.spot, ''), e.text).trim())
       if (asked !== null) void update($, goal, () => asked)
+      const first = plan?.prompt(e.text, $.plugin.root)
+      if (first) extra.push(first)
       if (picked.length > 0) {
         // a name taken back out of the box takes its section with it
         const named = picked.filter(p => e.text.includes(p.spot))
@@ -637,13 +641,21 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  on('session.compact', async (_, e, next) => {
+    const ran = await next(e)
+    plan?.compacted()
+    return ran
+  })
+
   on('tool.call', async ($, e, next) => {
+    const input = e as unknown as Record<string, unknown>
+    const wait = e.agentId === undefined ? plan?.call(e.tool, input) : null
+    if (wait) return { deny: wait }
     if (e.tool === 'Agent') {
       const ran = await next(e)
       if (seen && ran.deny === undefined) note(seen, { tool: 'Agent', input: { prompt: '' }, root: '', cwd: '' }, ran.text ?? '', true)
       return ran
     }
-    const input = e as unknown as Record<string, unknown>
     const call = { tool: e.tool as string, input, root: await $.session.root(), cwd: await $.session.cwd() }
     const why = seen && await refusal(seen, call, path => $.fs.exists(path))
     if (why) {
@@ -660,6 +672,7 @@ export const register: Register = (on, options) => {
       const ran = await next(e)
       if (ran.deny === undefined) {
         output = ran.text ?? ''
+        if (e.agentId === undefined) plan?.ran(e.tool, input, ran.isError !== true)
         if (seen) note(seen, call, output, ran.isError !== true)
         const said = output
         void update($, work, w => add(w, call.tool, input, said, ran.isError !== true, call.root))
@@ -732,6 +745,7 @@ export const register: Register = (on, options) => {
       await update($, acts, list => list.map(a => (a.id === e.agentId ? { ...a, seconds: Math.round((now - a.at) / 1000), kept: a.kept - report } : a)))
       await update($, tally, t => ({ ...t, '#kept': (t['#kept'] ?? 0) - report }))
     } else {
+      plan?.done()
       await update($, isWorking, () => false)
       await tick($, undefined, null)
       if (e.reason === 'aborted') await update($, acts, list => list.map(a => (a.calls.length > 0 ? { ...a, calls: [] } : a)))

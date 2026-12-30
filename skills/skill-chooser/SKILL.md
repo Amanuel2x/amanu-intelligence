@@ -63,6 +63,8 @@ Size by blast radius, not by how the request sounds. With a code graph (`graphif
 | L | cross-module, a hotspot, a system boundary, or public or hard to undo | plan first, phased, reviewer at the end |
 | XL | multi-session | written plan or ADR on disk, compact between phases |
 
+When a hook named a level and its skills for this request, start there. Level 1 is M, level 2 is L, level 3 is L or XL. Load the skills it named, in its order, in place of picking from the table. Add one only if the task clearly needs it, and never lower the level.
+
 Two sizing rules, shared with `skills/amanu`.
 
 - **Only downgrade.** Evidence can move a task down a size. Nothing moves it into less oversight.
