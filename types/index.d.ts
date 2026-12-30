@@ -37,7 +37,7 @@ export type Usage = { status: 'idle' | 'busy' | 'done' | 'failed'; audit: Audit 
 /** One thing Claude did: handed work to an agent, asked recall, loaded a skill, or ran a tool. */
 export type Act = {
   id: string
-  kind: 'agent' | 'recall' | 'skill' | 'grep' | 'tool' | 'guard'
+  kind: 'agent' | 'recall' | 'skill' | 'grep' | 'tool' | 'guard' | 'check'
   name: string
   detail: string
   model: string
@@ -57,6 +57,10 @@ export type Act = {
 }
 /** Code files changed this session, those no test run has covered since, and how the last run went. */
 export type Work = { changed: string[]; untested: string[]; tests: '' | 'passed' | 'failed' }
+/** What the stronger model said about the change, or null when it has not looked. */
+export type Checking = { verdict: 'validated' | 'rejected' | 'inconclusive'; right: number | null; problem: string; by: string } | null
+/** Checks in this project so far, and what they cost at list price. */
+export type Checks = { n: number; rejected: number; unsure: number; fixed: number; usd: number }
 export type Scope = '' | 'code' | 'note' | 'session'
 /** A section picked in the pane, by its `path:line`, with the text Claude will get. */
 /** Calls of one kind, and the tokens they returned in all. */
@@ -89,6 +93,8 @@ declare module 'claude-code' {
       context: Shaped<{ tokens: number; window: number }>
       goal: string
       work: Shaped<Work>
+      checked: Shaped<Checking>
+      checks: Shaped<Checks>
       /** The last next step that was taken or skipped, so it is not offered again. */
       skipped: string
       isWorking: boolean

@@ -107,6 +107,8 @@ export function memory() {
   const asked = new Set<string>()
   const made = new Set<string>()
   const queries: string[] = []
+  /** Folders a call is about to make that were not there. */
+  const coming = new Set<string>()
   let found: string[] = []
   let hasGit = false
   let hasSearched = false
@@ -116,13 +118,24 @@ export function memory() {
   return {
     newPrompt() { hasSearched = false },
 
+    /** The paths a command deletes that are not on disk before it runs, so it can only delete what it makes itself. Also notes the folders it is about to make. */
+    async absent(command: string, cwd: string, root: string, home: string, exists: (path: string) => Promise<boolean>): Promise<Set<string>> {
+      const isNew = async (path: string) => path.startsWith('/') && !(await exists(path).catch(() => true))
+      const gone = new Set<string>()
+      for (const r of risks(command, cwd, root, home)) if (r.what === 'path' && await isNew(r.name)) gone.add(r.name)
+      for (const { base, words, cwd: here } of steps(command, cwd, home)) {
+        if (base === 'mkdir') for (const p of named(words)) if (await isNew(place(p, here, home))) coming.add(place(p, here, home))
+      }
+      return gone
+    },
+
     /** Why a command must wait, or null. */
-    command(command: string, cwd: string, root: string, home: string): string | null {
+    command(command: string, cwd: string, root: string, home: string, gone: Set<string> = new Set()): string | null {
       const all = risks(command, cwd, root, home)
       const never = all.find(r => r.isNever)
       if (never) return `This would delete ${never.name}, which holds the whole project, the home folder or the system. It is always refused. If the user wants it, they can run it themselves.`
       const need: string[] = []
-      const paths = all.filter(r => r.what === 'path' && !hasSeen(r.name)).map(r => r.name)
+      const paths = all.filter(r => r.what === 'path' && !hasSeen(r.name) && !gone.has(r.name)).map(r => r.name)
       if (paths.length > 0) need.push(`It deletes ${paths.join(', ')}, which you have not looked at. List it with ls or find in a separate call.`)
       if (!hasGit && all.some(r => r.what === 'git')) need.push('It can throw away work in git, and you have not checked what is there since your last edit. Run git status, git diff or git log in a separate call.')
       for (const { name } of all.filter(r => r.what === 'table')) {
@@ -167,6 +180,7 @@ export function memory() {
         if (sub && /^(?:status|diff|log|show)$/.test(sub.command) && isOk) hasGit = true
         // These fail on a folder that exists, so what they made is Claude's own
         const isNew = isOk && ((base === 'mkdir' && !words.some(w => /^-\w*p/.test(w))) || sub?.command === 'clone' || (sub?.command === 'worktree' && sub.rest[0] === 'add'))
+        if (base === 'mkdir' && isOk) for (const p of named(words)) if (coming.delete(place(p, here, home))) { looked.add(place(p, here, home)); whole.add(place(p, here, home)) }
         if (LOOKS.has(base) || isNew) {
           const until = words.findIndex((w, i) => i > 0 && w.startsWith('-'))
           const paths = base === 'find' ? words.slice(1, until < 0 ? undefined : until) : named(words)
@@ -193,7 +207,8 @@ export async function refusal(seen: Memory, { tool, input, root, cwd }: Call, ex
   const command = String(input.command ?? '')
   const path = input.file_path ?? input.notebook_path
   try {
-    const why = tool === 'Bash' ? seen.command(command, cwd, root, homeOf(root))
+    const gone = tool === 'Bash' && /\b(?:rm|find|mkdir)\b/.test(command) ? await seen.absent(command, cwd, root, homeOf(root), exists) : undefined
+    const why = tool === 'Bash' ? seen.command(command, cwd, root, homeOf(root), gone)
       : /^(?:Edit|MultiEdit|Write|NotebookEdit)$/.test(tool) && typeof path === 'string' ? seen.file(path, root, tool !== 'Write' || await exists(path))
       : null
     return why === null ? null : `[Amanu guard] ${why}`

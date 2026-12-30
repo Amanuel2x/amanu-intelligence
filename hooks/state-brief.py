@@ -9,7 +9,8 @@ RULES = ("Working rules. Find the code with one recall call, then read only the 
          "Report in a few lines.")
 
 try:
-    print(f"[amanu-intelligence] {RULES}")
+    if not os.environ.get("AMANU_NO_RULES"):
+        print(f"[amanu-intelligence] {RULES}")
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "amanu"))
     import state
 

@@ -39,6 +39,18 @@
       "description": "Refuses a delete, a git command that discards work, or a code edit until Claude has looked at what it touches.",
       "default": true
     },
+    "check": {
+      "type": "boolean",
+      "title": "Check finished work with a stronger model",
+      "description": "When Claude changed code, the next model up reads the change before the turn ends. If it finds the change wrong or incomplete, it takes over once. Haiku is checked by Sonnet, and Sonnet by Opus. It costs money on every change.",
+      "default": false
+    },
+    "checkModel": {
+      "type": "string",
+      "title": "Model that checks",
+      "description": "Leave empty for the next model up. Name one, such as opus, to use it whatever the chat runs on.",
+      "default": ""
+    },
     "chooser": {
       "type": "boolean",
       "title": "Plan long, vague and risky requests first",

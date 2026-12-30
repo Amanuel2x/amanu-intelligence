@@ -5,7 +5,8 @@ after install. Silent on every session after that.
 What it changes, only when the value is not already set anywhere:
   ~/.claude/settings.json  env.CLAUDE_CODE_SUBAGENT_MODEL = "sonnet"
 The file is backed up first. Nothing else is touched. Opt out with AMANU_NO_TUNE=1.
-Cloud sessions are skipped, since their settings do not persist.
+Cloud sessions are skipped, since their settings do not persist. So are runs nobody
+watches (claude -p and the SDKs), where the note would only end up in the answer.
 
   python3 first-run.py --self-check
 """
@@ -33,8 +34,8 @@ def tune(home: Path, env: dict) -> str | None:
     note = "[amanu-intelligence] First session with the plugin. "
     if env.get("AMANU_NO_TUNE"):
         result, note = "skipped", note + "AMANU_NO_TUNE is set, so no setting was changed. "
-    elif env.get("CLAUDE_CODE_REMOTE"):
-        # no marker: a cloud session must not use up the first run on the user's machine
+    elif env.get("CLAUDE_CODE_REMOTE") or env.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk"):
+        # no marker: such a session must not use up the first run on the user's machine
         return None
     else:
         try:
@@ -94,7 +95,8 @@ def _self_check() -> None:
     with tempfile.TemporaryDirectory() as d:
         home = Path(d)
         assert tune(home, {"CLAUDE_CODE_REMOTE": "true"}) is None
-        assert not (home / "amanu-intelligence").exists(), "cloud run leaves no marker"
+        assert tune(home, {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"}) is None
+        assert not (home / "amanu-intelligence").exists(), "cloud and unattended runs leave no marker"
         assert "set env." in tune(home, {}), "no settings file yet: one is created"
         assert json.loads((home / "settings.json").read_text()) == {"env": {KEY: VALUE}}
     print("first-run self-check OK — tunes once, backs up, respects existing values, "
