@@ -20,7 +20,8 @@
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#what-you-get">What you get</a> ·
-  <a href="#benchmarks">Benchmarks</a> ·
+  <a href="#does-it-help">Does it help</a> ·
+  <a href="#before-you-install">Before you install</a> ·
   <a href="#the-bar-and-the-pane">Bar and pane</a> ·
   <a href="docs/GUIDE.md">Guide</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
@@ -50,39 +51,31 @@ The first session sets `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` in `~/.claude/setting
 | **Skills on demand** | 303 skills ship with it. Only a few are listed, so the rest cost nothing until one is used. |
 | **An agent for errors** | A Sentry error becomes a pull request for you to review. It never merges or deploys. [Setup](persistent/sentry-agent/README.md). |
 
-You keep prompting the way you do now. The plugin runs on your machine and sends nothing anywhere.
+You keep prompting the way you do now. The plugin itself runs on your machine.
 
-## Benchmarks
+## Does it help
 
-The same tasks went to Claude Code on Haiku with each plugin and with none. Two sets, run on 28 December 2026.
+On 55 coding tasks it had never seen, a run cost **22% less** and took **25% less time** than plain Claude Code. It solved 105 of 110 against 103, which is a tie. On 50 real GitHub issues from SWE-bench it tied on both cost and tasks solved.
 
-**55 unseen tasks in Python's standard library, twice each.** Fix a planted bug, build a missing function, or find where something is done. This version was frozen before the run.
+So install it to spend less, not to solve harder problems. These are my own tests of 1.8.0 on Haiku. The search has not changed since. The full tables, the other plugins I ran, what did not work and every raw run are in [bench/](bench/README.md).
 
-| | Solved | Cost per solved task | Average time |
-|---|---|---|---|
-| **Amanu 1.8.0** | **105 of 110** | **$0.0071** | **21s** |
-| No plugin | 103 of 110 | $0.0094 | 28s |
-| Ponytail 4.8.3 | 101 of 110 | $0.0099 | 27s |
-| Amanu 1.7.0 | 101 of 110 | $0.0106 | 27s |
-| ECC 2.2.1 | 104 of 110 | $0.0172 | 38s |
+The quickest test is your own project. `/amanu-intelligence:start` shows what a search costs there next to grep.
 
-Each run cost 22% less than with no plugin, and that gap is larger than the noise. The number solved is a tie with every version except 1.7.0.
+## Before you install
 
-**50 real GitHub issues from SWE-bench Verified, once each.** Django and SymPy only. I stopped this run early, before all 115 tasks were done.
+The questions people and their agents ask first.
 
-| | Solved | Cost per solved task |
-|---|---|---|
-| Ponytail 4.8.3 | 43 of 50 | $0.0129 |
-| **Amanu 1.8.0** | **40 of 50** | **$0.0141** |
-| No plugin | 41 of 50 | $0.0153 |
-| Amanu 1.7.0 | 41 of 50 | $0.0172 |
-| ECC 2.2.1 | 41 of 50 | $0.0291 |
+| | |
+|---|---|
+| **Will cheaper models hurt the work?** | Your main chat keeps the model you picked. Only helpers move, Haiku for finding things and Sonnet for edits from a plan. Set `AMANU_NO_TUNE=1` before the first session and your default for other subagents stays as it is. |
+| **What does it hook into?** | It sees each tool call, so the guard can stop a risky one and grep can be answered from the index. Both have a switch below. |
+| **What leaves my machine?** | Nothing by default. The index is a SQLite file in `.amanu/` that git ignores. It only calls out if you set `AMANU_EMBED_URL` to an embedding server you run. |
+| **Does it touch my commits?** | Yes. It asks Claude to end commits and pull requests with a `Powered by Amanu Intelligence` line. Set `AMANU_NO_TAG=1` to stop that. Do this first if your company has rules for them. |
+| **Whose skills are these?** | 282 of the 303 come from [ECC](https://github.com/affaan-m/ECC) and 6 from ponytail, credited in the [notices](skills/THIRD_PARTY_NOTICES.md). The search, the guard, the bar and the pane are written here. |
+| **How big can the project be?** | The project brief turns itself off above 50,000 tracked files. Search has no such limit, but I have not tested it on a repo that large. |
+| **How do I remove it?** | `claude plugin uninstall amanu-intelligence@amanu-intelligence`. The settings backup is in `~/.claude/backups/`. |
 
-Here it ties with ponytail and with no plugin. The gaps are too small to call. It does cost less than 1.7.0 and ECC.
-
-I also tried a rule that told Claude to stop once its tests pass. On 60 other SWE-bench tasks, four runs each, it cost 11% less than ponytail and took 40% less time. A blind review scored its code lower than ponytail's, so I left it out. The numbers are in [bench/](bench/README.md#a-rule-that-did-not-ship).
-
-I built the first set and the plugin, so treat it as my own test. The SWE-bench part is not an official score. The scripts and every run are in [bench/](bench/README.md).
+It fits best if you pay by usage, work in one or a few repos and want fewer tokens spent on searching.
 
 ## The bar and the pane
 

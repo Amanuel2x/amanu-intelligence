@@ -5,9 +5,9 @@ Paste everything in the block below into a new Claude Code session. It installs 
 ```text
 Set up Amanu Intelligence for me and tune my Claude Code setup. Work through these steps in order and keep your replies short.
 
-1. Clone https://github.com/Amanuel2x/amanu-intelligence into a temp folder. Read setup.sh in full before running anything and tell me in two lines what it will do.
+1. Clone https://github.com/Amanuel2x/amanu-intelligence into a temp folder. Read setup.sh in full before running anything and tell me in two lines what it will do. Also read "Before you install" in README.md and tell me anything there that matters for this project or my company's rules.
 
-2. Run `bash setup.sh --dry-run` and show me the output. Then ask me one question: core or full.
+2. Run `bash setup.sh --dry-run` and show me the output. Then ask me two questions. First, should commits and pull requests carry the plugin's credit line. If not, set AMANU_NO_TAG to 1 under env in ~/.claude/settings.json, after a backup. Second, core or full.
    - core installs amanu-intelligence, with its bundled skill library, and frontend-design.
    - full adds the optional extras vercel, ruflo-core and ruflo-cost-tracker.
    Run setup.sh with my choice.
