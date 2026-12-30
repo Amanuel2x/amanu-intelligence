@@ -1,6 +1,6 @@
 {
   "name": "amanu-intelligence",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Workflow layer for any development work in Claude Code. One turn to sharpen the prompt, pick at most 3 skills, send work to the cheapest capable model, and keep context small.",
   "author": {
     "name": "Amanuel"
@@ -38,6 +38,12 @@
       "title": "Look before risky changes",
       "description": "Refuses a delete, a git command that discards work, or a code edit until Claude has looked at what it touches.",
       "default": true
+    },
+    "chooser": {
+      "type": "boolean",
+      "title": "Plan long, vague and risky requests first",
+      "description": "Holds edits, commands and agents until Claude has loaded skill-chooser and the skills for the request's level.",
+      "default": false
     }
   }
 }

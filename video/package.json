@@ -4,7 +4,7 @@
   "license": "MIT",
   "scripts": {
     "studio": "remotion studio src/index.ts",
-    "render": "remotion render src/index.ts Launch out/launch.mp4 --codec=h264 --crf=17 --pixel-format=yuv420p --image-format=png --muted && bash mix.sh out/launch.mp4",
+    "render": "remotion render src/index.ts Launch out/picture.mp4 --codec=h264 --crf=15 --pixel-format=yuv420p --image-format=jpeg --jpeg-quality=100 --scale=2 --muted && ffmpeg -y -loglevel error -i out/picture.mp4 -vf scale=1920:1080:flags=lanczos -c:v libx264 -preset slow -crf 15 -pix_fmt yuv420p out/launch.mp4 && bash mix.sh out/launch.mp4",
     "mix": "bash mix.sh",
     "gif": "bash gif.sh"
   },

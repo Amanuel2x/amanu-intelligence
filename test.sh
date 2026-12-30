@@ -44,6 +44,8 @@ for f in $sc_files; do
   fi
 done
 
+if python3 scripts/check_levels.py >/tmp/amanu-sc.out 2>&1; then ok "skills named by the levels"; else bad "skills named by the levels"; cat /tmp/amanu-sc.out; fi
+
 # 3. shell syntax -------------------------------------------------------------
 note "Shell syntax (bash -n)"
 sh_files=$(find . -name '*.sh' -not -path './.git/*' | sort)

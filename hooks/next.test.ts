@@ -23,8 +23,8 @@ test('the next step follows the work', () => {
 
 test('only a real test run counts, and only code in the project', () => {
   const work = edit(NO_WORK)
-  for (const command of ['git commit -m "run npm test"', 'cat test.sh', 'ls tests', 'echo "pytest"']) expect(run(work, command)).toBe(work)
-  for (const command of ['npm run test', 'cd a && pytest -q', 'python3 -m unittest', 'bash test.sh', './scripts/test-all.sh', 'go test ./...', 'npx vitest run']) expect(run(work, command).tests).toBe('passed')
+  for (const command of ['git commit -m "run npm test"', 'cat test.sh', 'cat bin/test', 'git diff tests/runtests.py', 'ls tests', 'echo "pytest"']) expect(run(work, command)).toBe(work)
+  for (const command of ['npm run test', 'cd a && pytest -q', 'python3 -m unittest', 'bash test.sh', './scripts/test-all.sh', 'go test ./...', 'npx vitest run', 'python tests/runtests.py admin', 'python bin/test a.py']) expect(run(work, command).tests).toBe('passed')
   expect(run(work, 'pytest', 'Exit code 1\nboom', false).tests).toBe('failed')
   expect(run(work, 'pytest', 'The user does not want to run this', false)).toBe(work)
   expect(add(work, 'Bash', { command: 'pytest', run_in_background: true }, 'started', true, '/p')).toBe(work)
