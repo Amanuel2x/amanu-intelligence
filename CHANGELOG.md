@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.1
+
+- The `Powered by Amanu Intelligence` line on commits and pull requests is off by default. Set `AMANU_TAG=1` to turn it on. `AMANU_NO_TAG` is no longer needed.
+- The README answers what people ask before they install. It covers models, hooks, what leaves your machine, project size and how to remove it. The benchmark tables moved to `bench/`.
+
 ## 1.9.0
 
 - New option, off by default. Turn on `chooser` in `/plugin` and a long or vague request starts with skill-chooser. Claude can read and ask, but edits, commands and agents wait until it has run. Short, exact and everyday prompts pass untouched.

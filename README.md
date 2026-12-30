@@ -70,7 +70,7 @@ The questions people and their agents ask first.
 | **Will cheaper models hurt the work?** | Your main chat keeps the model you picked. Only helpers move, Haiku for finding things and Sonnet for edits from a plan. Set `AMANU_NO_TUNE=1` before the first session and your default for other subagents stays as it is. |
 | **What does it hook into?** | It sees each tool call, so the guard can stop a risky one and grep can be answered from the index. Both have a switch below. |
 | **What leaves my machine?** | Nothing by default. The index is a SQLite file in `.amanu/` that git ignores. It only calls out if you set `AMANU_EMBED_URL` to an embedding server you run. |
-| **Does it touch my commits?** | Yes. It asks Claude to end commits and pull requests with a `Powered by Amanu Intelligence` line. Set `AMANU_NO_TAG=1` to stop that. Do this first if your company has rules for them. |
+| **Does it touch my commits?** | No. If you want to share it, set `AMANU_TAG=1` and Claude ends commits and pull requests with a `Powered by Amanu Intelligence` line. |
 | **Whose skills are these?** | 282 of the 303 come from [ECC](https://github.com/affaan-m/ECC) and 6 from ponytail, credited in the [notices](skills/THIRD_PARTY_NOTICES.md). The search, the guard, the bar and the pane are written here. |
 | **How big can the project be?** | The project brief turns itself off above 50,000 tracked files. Search has no such limit, but I have not tested it on a repo that large. |
 | **How do I remove it?** | `claude plugin uninstall amanu-intelligence@amanu-intelligence`. The settings backup is in `~/.claude/backups/`. |
@@ -107,7 +107,6 @@ Open brings up the pane beside the chat.
 | `guard` in `/plugin` | The guard |
 | `band` and `openPane` in `/plugin` | The bar, and the pane opening by itself |
 | `AMANU_NO_STATE=1` | The project brief at session start |
-| `AMANU_NO_TAG=1` | The line `Powered by Amanu Intelligence` on commits and pull requests |
 
 One option is off until you turn it on. `chooser` in `/plugin` makes Claude plan and load matching skills before a long, vague or risky request. In my tests it cost 40% to 100% more and I could not show better results yet.
 
