@@ -456,7 +456,7 @@ Amanu Intelligence itself is the **router** and the **research stage** — the t
 | `start` | A one minute report on your project. Brief, recall against grep, settings to change. |
 | `skill-chooser` | One turn to route. Task card, three skills at most, cheapest capable model. |
 | `scout` and `builder` | A Haiku finder and a Sonnet implementer. |
-| `recall` | Local search over notes, sessions and code. Ask it before you grep. |
+| `recall` | Local search over notes, sessions and code. Off for Claude by default, and yours to use any time. |
 | Project state | A short brief of the repo at session start. It refreshes itself after a commit, merge, pull or push. |
 | `gc` | Cleans the index, sums up old session logs and lists duplicate notes and dead links. It asks before it touches your files. |
 | Bundled skills | All 303 of them, the full skill library including ECC and ponytail. Credits are in [skills/THIRD_PARTY_NOTICES.md](../skills/THIRD_PARTY_NOTICES.md). |
@@ -481,7 +481,7 @@ It is an add-on to Claude Code. You keep prompting the way you do now and the pl
 
 The slash commands are `/amanu-intelligence:start`, `:skill-chooser`, `:recall`, `:audit`, `:dedupe` and `:console`.
 
-**First run.** The first session after install sets `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` in `~/.claude/settings.json`, so subagents stop inheriting your top model. It only does this when the value is not set yet. It backs the file up first and tells you what it did. Set `AMANU_NO_TUNE=1` before that session to skip it. Everything else in the tune-up goes through `/amanu-intelligence:audit`, which asks before it changes anything.
+**First run.** The first session after install shows one note and changes no setting. Versions before 2.0 set `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` in `~/.claude/settings.json`. If yours did and you don't want it, delete that key. Suggestions for your settings come from `/amanu-intelligence:audit`, which asks before it changes anything.
 
 **Web and mobile.** Those sessions run in the cloud, and the Claude Code docs say cloud sessions do not add the plugin marketplaces a repo lists. Skills inside a repo do carry over. To get the chooser there, copy it into the repo you work on and commit it. This path has not been tested yet.
 
@@ -501,11 +501,11 @@ It only writes inside `.amanu/` and adds one line to your local git exclude file
 python3 amanu/recall.py query "what did we decide about retries"
 ```
 
-Inside Claude Code, Claude gets the same search as a tool. It returns the ranked hits and up to 24 lines of source for each of the top three symbols. Add `--source` to get that in the terminal.
+Set `recallFirst` to true in `/plugin` and Claude gets the same search as a tool. It returns the ranked hits and up to 24 lines of source for each of the top three symbols. Add `--source` to get that in the terminal.
 
 In a small test on this repo, Haiku answered four lookup questions with 1.4 and with this version. When recall held the answer, two of the four, it took one search in place of three or four steps and finished about 20% sooner. The other two took as long as before.
 
-It runs on SQLite full-text search with the Python standard library, so there is nothing to install. Links in your notes become edges, so a note leads to the code it talks about. For an exact regex, `recall.py exact -- 'pattern'` lists every match by file and line. Inside Claude Code the main chat uses that and has no Grep tool. A grep sent through the shell gets the same answer when it is a single search of your project. Greps inside longer scripts, in other folders or over files git ignores still run as written. Set `recallFirst` to false to get Grep back. Recall does not read Claude's Read deny rules, so keep secrets in files git ignores.
+It runs on SQLite full-text search with the Python standard library, so there is nothing to install. Links in your notes become edges, so a note leads to the code it talks about. For an exact regex, `recall.py exact -- 'pattern'` lists every match by file and line. With `recallFirst` on, the main chat uses that and has no Grep tool. A grep sent through the shell gets the same answer when it is a single search of your project. Greps inside longer scripts, in other folders or over files git ignores still run as written. It is off by default because it cost 15% more on small fixes and solved no more. Recall does not read Claude's Read deny rules, so keep secrets in files git ignores.
 
 Set `AMANU_EMBED_URL` to an Ollama-compatible endpoint and recall adds semantic matches. That path is optional and has not been tested against a live model yet.
 
@@ -524,6 +524,16 @@ Claude has to look before it breaks something. The guard refuses a recursive del
 Deleting the whole project, its `.git`, your home folder or a system folder is always refused.
 
 It reads shell commands, so a script that deletes files on its own is not caught. Neither is a file changed through the shell. When a command does not show what it will delete, Claude is stopped once and asked to explain. Keep your backups. Set `guard` to false to turn it off.
+
+## Check
+
+Off by default. Set `check` to true in `/plugin` and the next model up reads each finished change against your request. Haiku is checked by Sonnet, and Sonnet by Opus. Nothing checks Opus. With the option off, the bar still offers the check as a button once your tests pass. Set `checkModel` to name one yourself.
+
+It answers validated, rejected or not sure. Not sure is never shown as a pass. A rejected change is handed to the stronger model once, which starts from the change that is there. Your version is saved in `.amanu/patches/` first. To know what changed, it takes a snapshot with `git stash create`, which touches no file, branch or stash list. The second version is not checked again, and Claude tells you so.
+
+The model that takes over cannot run `git stash`, `git reset` or anything else that takes the change away. It has ten minutes. If it runs over, Claude says so and tells you where your version is.
+
+In my test it passed 10 of 20 wrong fixes and rejected 15 good ones, so treat it as a second opinion.
 
 ## The stack
 

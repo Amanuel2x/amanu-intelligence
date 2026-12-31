@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.0
+
+- Recall is off for Claude by default. On 134 unseen SWE-bench issues it cost 15% more per solved issue and solved no more. Turn on `recallFirst` in `/plugin` to get it back. If you set that option yourself, your choice stays. The Recall tab and `/amanu-intelligence:recall` still work.
+- The first session no longer writes to `~/.claude/settings.json`. The plugin changes no setting. If an older version set `CLAUDE_CODE_SUBAGENT_MODEL` for you, it is still there and yours to keep or delete.
+- New option, off by default. With `check` on, the next model up reads each finished change and can take over once if it finds a problem. Your version is kept in `.amanu/patches/`.
+- The model that takes over cannot stash, reset or commit. A test build lost sight of a correct fix that way when time ran out.
+- The working rules say one search, not one recall call.
+- The setup prompt asks Claude to check the plugin's claims against the code and to ask you before it installs. Tuning your settings is a separate prompt.
+- The README and `bench/` have the new results, with the ones that went against the plugin.
+
 ## 1.9.1
 
 - The `Powered by Amanu Intelligence` line on commits and pull requests is off by default. Set `AMANU_TAG=1` to turn it on. `AMANU_NO_TAG` is no longer needed.

@@ -1,13 +1,13 @@
 ---
 name: recall
-description: Query a local index of this project's notes, session logs and code symbols. Use it BEFORE grep or Glob sweeps for "where is X", "what did we decide about Y" or "how does X connect to Y" questions.
+description: Query a local index of this project's notes, session logs and code symbols. Good for "where is X", "what did we decide about Y" or "how does X connect to Y" questions.
 argument-hint: "[question]"
 disable-model-invocation: true
 ---
 
 # Recall
 
-The session already has a project state brief (branch, layout, recent commits, latest notes); query recall for details.
+The session already has a project state brief (branch, layout, recent commits, latest notes).
 
 If you have the `mcp__amanu-intelligence__recall` tool, call it with 2 or 3 phrasings and skip the shell. Without it, run from the project root:
 

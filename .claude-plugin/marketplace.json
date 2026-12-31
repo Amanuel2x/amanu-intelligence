@@ -6,7 +6,7 @@
     {
       "name": "amanu-intelligence",
       "source": "./",
-      "description": "Lean routing layer for Claude Code. Sharpen the prompt, pick at most 3 skills, route to the cheapest capable model, keep context small."
+      "description": "A few working rules, a guard that makes Claude look before it deletes, helpers on cheaper models, and an optional check by a stronger model. It changes no settings."
     }
   ]
 }
