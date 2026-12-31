@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { above, asked, desk, isWhole, jot, question, request, verdict } from './check'
+import { above, asked, desk, fixerRefusal, isWhole, jot, outcome, question, request, verdict } from './check'
 import { NO_WORK, next } from './next'
 
 const ROOT = '/p'
@@ -131,4 +131,23 @@ test('notes and docs are not checked', { options: { check: true } }, async ($, o
   await work($)
   expect(await stop($)).toBe('')
   expect(seen.asked.length).toBe(0)
+})
+
+test('the model that takes over cannot hide the change, and stops when its time is up', () => {
+  const job = desk()
+  job.fixers.set('f', 'working')
+  const no = (command: string, id: string | undefined = 'f') => fixerRefusal(job, id, 'Bash', { command })
+  for (const c of ['git stash -q && npm test; git stash pop', 'git -C /p stash', 'git --no-pager checkout -- a.ts', 'cd x && git restore .', 'git reset --hard', 'git commit -m x']) expect(no(c)).toContain('could lose it')
+  for (const c of ['git diff', 'git show HEAD:src/reset.py', 'git log --merges', 'git diff -- src/checkout.ts', 'npm test']) expect(no(c)).toBeNull()
+  expect(no('git stash', 'someone else')).toBeNull()
+  expect(fixerRefusal(job, undefined, 'Bash', { command: 'git stash' })).toBeNull()
+  job.fixers.set('f', 'over')
+  expect(fixerRefusal(job, 'f', 'Read', {})).toContain('time is up')
+})
+
+test('a hand-off that was cut off is never told as one that did not run', () => {
+  const said = outcome({ by: 'sonnet', problem: 'x' }, { state: 'late', report: '', kept: '.amanu/patches/1.patch' })
+  expect(said).toContain('ran out of time')
+  expect(said).toContain('.amanu/patches/1.patch')
+  expect(said).not.toContain('did not run')
 })

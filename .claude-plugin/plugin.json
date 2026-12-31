@@ -1,7 +1,7 @@
 {
   "name": "amanu-intelligence",
-  "version": "1.9.1",
-  "description": "Workflow layer for any development work in Claude Code. One turn to sharpen the prompt, pick at most 3 skills, send work to the cheapest capable model, and keep context small.",
+  "version": "2.0.0",
+  "description": "A few working rules, a guard that makes Claude look before it deletes, helpers on cheaper models, and an optional check by a stronger model. It changes no settings.",
   "author": {
     "name": "Amanuel"
   },
@@ -29,9 +29,9 @@
     },
     "recallFirst": {
       "type": "boolean",
-      "title": "Search with recall, not grep",
-      "description": "Takes the Grep tool out of the main chat and answers greps of this project with recall. Turn it off to get plain grep back.",
-      "default": true
+      "title": "Let Claude search with recall",
+      "description": "Gives Claude the recall search and takes Grep out of the main chat. Off by default. On small fixes it cost 15% more and solved no more. It may suit a big project.",
+      "default": false
     },
     "guard": {
       "type": "boolean",

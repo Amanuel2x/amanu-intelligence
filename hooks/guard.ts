@@ -151,12 +151,12 @@ export function memory() {
     /** Why a change to a file must wait, or null. */
     file(path: string, root: string, isThere: boolean): string | null {
       if (!path.startsWith(`${root}/`) || !CODE.test(path) || TEST.test(path.slice(root.length)) || made.has(path)) return null
-      if (!isThere) return hasSearched ? null : `You have not searched the project since the user's last message. Before you create ${path.slice(root.length + 1)}, search with recall or grep for code that already does this. One search covers all the new files for this request.`
+      if (!isThere) return hasSearched ? null : `You have not searched the project since the user's last message. Before you create ${path.slice(root.length + 1)}, search for code that already does this. One search covers all the new files for this request.`
       const parts = path.split('/')
       const name = parts.slice(COMMON.test(parts.at(-1)!) ? -2 : -1).join('/')
       const stem = name.replace(/\.[^.]+$/, '')
       if (found.some(text => text.includes(name) || text.split('\n', 1)[0]!.includes(stem))) return null
-      return `You have not searched for what uses ${name}. Search for ${stem}, or for the function you are changing, with recall or grep. Then run this edit again.`
+      return `You have not searched for what uses ${name}. Search for ${stem}, or for the function you are changing,. Then run this edit again.`
     },
 
     /** Notes a call that ran. */

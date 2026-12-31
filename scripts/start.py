@@ -113,7 +113,7 @@ def settings_changes(root: Path, timeout: float) -> list[str]:
 
 def _brief(root: Path) -> list[str]:
     text = state._read(root / ".amanu" / "STATE.md")
-    lines = [f"  {x}" for x in text.splitlines() if x != state.FOOTER and not x.startswith(("#", "Indexed:"))][:10]
+    lines = [f"  {x}" for x in text.splitlines() if x != state.OLD_FOOTER and not x.startswith(("#", "Indexed:"))][:10]
     return lines[:-1] if lines and lines[-1].endswith(":") else lines  # no heading with nothing under it
 
 

@@ -4,7 +4,7 @@ import { atom, read, update } from 'claude-code'
 import type { Elements, ElementTable, EngineInterface, Register } from 'claude-code'
 
 import type { Audit, Usage as Habits, Act, Checking, Hit, Lookups, Packed, Past, Savings, Scope, Search, Tab } from '../types'
-import { above, asked as takeNote, begin as remember, check, desk, FIXER, jot, takeOver } from './check'
+import { above, asked as takeNote, begin as remember, check, desk, FIXER, fixerRefusal, jot, outcome, takeOver } from './check'
 import type { Desk } from './check'
 import { k, usd } from './format'
 import { gate } from './gate'
@@ -448,11 +448,9 @@ async function record($: EngineInterface, root: string, change: (list: object[])
 async function escalate($: EngineInterface, job: Desk, found: NonNullable<Awaited<ReturnType<typeof inspect>>>, signal?: AbortSignal): Promise<string> {
   const root = await $.session.root()
   const done = await takeOver($, job, root, found, signal)
-  await record($, root, list => list.map((c, i) => (i === list.length - 1 ? { ...c, fix: !done ? 'did not run' : done.isChanged ? 'changed' : 'left as it was', kept: done?.kept } : c)))
-  const why = `${found.by} read the change and rejected it. ${found.problem}`
-  if (!done) return `[Amanu check] ${why} The hand-off to ${found.by} did not run. Do not call this done. Tell the user what the check found, in two lines.`
-  if (done.isChanged) await update($, checked, () => null)
-  return `[Amanu check] ${why} ${found.by} then took over and ${done.isChanged ? `changed the files. Your version is kept in ${done.kept}` : 'left the files as they were'}. Its report follows.\n${done.report}\nChange nothing more. Tell the user in three lines at most what was wrong, what the files do now and which tests ran. Say that nobody has checked the second version.`
+  await record($, root, list => list.map((c, i) => (i === list.length - 1 ? { ...c, fix: done.state, kept: done.kept } : c)))
+  if (done.state === 'changed' || done.state === 'late') await update($, checked, () => null)
+  return outcome(found, done)
 }
 
 /** Does the step. A press sends the prompt itself, so a draft in the box stays as it is. */
@@ -591,6 +589,7 @@ export const register: Register = (on, options) => {
   const job = desk()
   named = typeof options.checkModel === 'string' && /^[\w.[\]-]{3,60}$/.test(options.checkModel) ? options.checkModel : ''
   const plan = options.chooser === true ? gate() : null // off by default, it costs more and no gain is shown yet
+  const hasRecall = options.recallFirst === true // off by default, it cost more and solved no more on small fixes
   let measuredAt = 0
   let greps = 0 // main-chat searches by grep since recall was last used
   const answered = new Set<string>() // searches recall has answered. Sent again word for word, one runs as written.
@@ -598,7 +597,7 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'amanu-console', description: 'Open the savings pane beside the chat' })
-    await $.tool.register({
+    if (hasRecall) await $.tool.register({
       name: 'recall',
       title: 'Recall',
       description: 'The search for this project. It replaces Grep. Pass questions for "where is X", "how does X work" and "what did we decide about X": it returns ranked `path:line [kind] heading` over code symbols, notes and past sessions, then the numbered source of the top symbols. Pass exact for a regex or every occurrence: it returns every match by file and line, with the enclosing symbol. Answer from what it returns, and open a file only for lines it does not show.',
@@ -627,7 +626,7 @@ export const register: Register = (on, options) => {
     await update($, acts, list => list.map(a => (a.calls.length > 0 ? { ...a, calls: [] } : a)))
     measuredAt = await $.clock.now()
     void measure($)
-    void learn($)
+    if (hasRecall) void learn($)
     try {
       const mine = await $.store.get(`recents ${await $.session.root()}`)
       if (Array.isArray(mine)) await update($, recents, () => mine.filter((m): m is string => typeof m === 'string'))
@@ -680,7 +679,7 @@ export const register: Register = (on, options) => {
         const texts = named.map(p => (now.find(n => n.spot === p.spot) ?? p).text)
         if (texts.length > 0) extra.push(`Sections the user attached, read from disk just now. Work from these and do not reopen the files for them.\n${texts.join('\n')}`)
         await update($, packed, () => NO_PACK)
-      } else if (LOOKUP.test(e.text)) {
+      } else if (hasRecall && LOOKUP.test(e.text)) {
         extra.push(`To find where or how something works in this project, call ${RECALL} first. It answers in one call with the source. For an exact string or every occurrence pass it as exact.`)
       }
     }
@@ -712,6 +711,8 @@ export const register: Register = (on, options) => {
     const input = e as unknown as Record<string, unknown>
     const wait = e.agentId === undefined ? plan?.call(e.tool, input) : null
     if (wait) return { deny: wait }
+    const undone = fixerRefusal(job, e.agentId, e.tool, input)
+    if (undone) return { deny: undone }
     if (e.tool === 'Agent') {
       const ran = await next(e)
       if (seen && ran.deny === undefined) note(seen, { tool: 'Agent', input: { prompt: '' }, root: '', cwd: '' }, ran.text ?? '', true)
@@ -751,7 +752,7 @@ export const register: Register = (on, options) => {
         const isAnswered = output.startsWith(FROM_INDEX)
         if (kind === 'recall') greps = 0
         // Said after the first grep and then every sixth, so it steers without nagging
-        if (kind === 'grep' && !isAnswered && !isElsewhere(e.tool, input, await $.session.root()) && e.agentId === undefined && ran.isError === undefined && ++greps % 6 === 1) {
+        if (hasRecall && kind === 'grep' && !isAnswered && !isElsewhere(e.tool, input, await $.session.root()) && e.agentId === undefined && ran.isError === undefined && ++greps % 6 === 1) {
           return { ...ran, context: [...(ran.context ?? []), `Search this project with ${RECALL}, not grep. Pass questions for "where is" and "how does", and exact for a regex or every occurrence. It costs fewer tokens.`] }
         }
         if (e.tool === 'SetGoal' && !ran.isError) void update($, goal, () => clip(input.condition))
@@ -763,9 +764,9 @@ export const register: Register = (on, options) => {
     }
   })
 
-  // The main chat searches with recall, so it is not offered Grep. Other agents may have no recall and keep it.
+  // With recall on, the main chat searches with it and is not offered Grep. Other agents may have no recall and keep it.
   on('tool.offer', { tool: 'Grep' }, async ($, e, next) => {
-    if (options.recallFirst === false || e.agentId !== undefined) return next(e)
+    if (!hasRecall || e.agentId !== undefined) return next(e)
     python ??= $.process.run(['python3', '--version']).then(ran => ran.exitCode === 0, () => false)
     return (await python) ? { isOffered: false } : next(e)
   })
@@ -774,7 +775,7 @@ export const register: Register = (on, options) => {
   // permission check and says what it is. What recall.py cannot answer in full runs as written.
   on('tool.run', async ($, e, next) => {
     const tool: string = e.tool
-    if (options.recallFirst === false || (tool !== 'Grep' && tool !== 'Bash')) return next(e)
+    if (!hasRecall || (tool !== 'Grep' && tool !== 'Bash')) return next(e)
     const input = e as unknown as Record<string, unknown>
     const args = asRecall(tool, input, await $.session.cwd())
     const same = JSON.stringify(args)
