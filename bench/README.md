@@ -30,9 +30,21 @@ Differences with a 95% interval, over tasks.
 
 **What went wrong.** Six runs hit the 20 minute limit and count as unsolved, as the plan says. Three were hand-offs to Sonnet. In one of them a correct fix sat in `git stash` when time ran out, so the files looked untouched. 2.0.0 blocks that and reports a cut off hand-off as cut off. It was not in the tested build. Three runs touched a word the runner watches for, such as `github.com`, and dropping them changes no conclusion.
 
-**What was changed afterwards.** 2.0.0 is not the build that was tested. Recall is off, the rules say one search in place of one recall call, and the hand-off is safer. @@DEV@@
+**What was changed afterwards.** 2.0.0 is not the build that was tested. Recall is off, the rules say one search in place of one recall call, and the hand-off is safer.
 
-The runner is `swe2.py` and the scoring is `score2.py`.
+So the version you install got its own check, on 60 SWE-bench issues used in earlier tuning. One try each on a Mac, Haiku, 300 runs, in `results/swe-2.0-default.jsonl`. Used issues make this a weaker proof than the run above.
+
+| | Solved | Cost per solved issue | Against no plugin |
+|---|---|---|---|
+| No plugin | 50 of 60 | $0.0154 | |
+| Working rules only | 48 of 60 | $0.0125 | -18% [-28, -8] |
+| **2.0.0 as installed** | 50 of 60 | **$0.0114** | -26% [-37, -14] |
+| 2.0.0 without the project brief | 51 of 60 | $0.0112 | -27% [-35, -19] |
+| 2.0.0 without the skill library | 49 of 60 | $0.0113 | -26% [-35, -16] |
+
+The brief and the skill library made no difference that shows here, in cost or in issues solved.
+
+The runner is `swe2.py`. The scoring is `score2.py`, and `score2_default.py` for the second table.
 
 ## 1.8.0
 

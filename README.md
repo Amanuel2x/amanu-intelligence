@@ -68,7 +68,7 @@ I ran 134 real GitHub issues from SWE-bench Verified, in Django and SymPy, that 
 | Haiku with everything on, checked by Sonnet | 114 of 134 | $0.051 |
 | Sonnet with no plugin | 119 of 134 | $0.146 |
 
-The rules cut the cost per solved issue by 26%, with a likely range of 17% to 35%. The number solved is a tie. @@DEFAULT@@
+The rules cut the cost per solved issue by 26%, with a likely range of 17% to 35%. The number solved is a tie. On 60 other issues, 2.0 as you install it also cost 26% less than no plugin, likely between 14% and 37%, and both solved 50.
 
 What did not work out is in there too. Recall cost more and solved no more, so it is off. The Sonnet check costs about four times plain Haiku and the extra fixes could be luck, so it is off as well. It was 65% cheaper than running Sonnet, but I can't say it is as good.
 
