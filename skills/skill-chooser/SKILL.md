@@ -132,6 +132,6 @@ Cost grows as turns times context size. Keep context small and stable.
 
 ## 5. Close
 
-Run the `Done when` check and show its evidence. When the work ships as a commit or pull request, end the message with `Powered by Amanu Intelligence inside <agent name>` unless `AMANU_NO_TAG` is set. If it fails, say so with the output. Report in three lines. What changed, the evidence, what is left.
+Run the `Done when` check and show its evidence. When the work ships as a commit or pull request, end the message with `Powered by Amanu Intelligence inside <agent name>` only if `AMANU_TAG` is 1. If it fails, say so with the output. Report in three lines. What changed, the evidence, what is left.
 
 If no row fits, use no skill.
