@@ -18,12 +18,17 @@ def tests(t,d):
     else: cmd=[PY,"bin/test","-C","--verbose",*[f for f in files(t) if f.endswith(".py")]]
     try:p=subprocess.run(cmd,cwd=d,env=env,capture_output=True,text=True,errors="replace",timeout=240)
     except subprocess.TimeoutExpired:return {}
-    r={}
+    r={};named=None
     for l in (p.stdout+"\n"+p.stderr).splitlines():
         l=l.strip()
         if t["repo"]=="django/django":
+            m=re.match(r"(test_\w+ \([\w.]+\))$",l) # a test with a docstring prints its name first and the result a line later
+            if m:named=m[1]
             m=re.match(r"(.*?) \.\.\. (ok|OK|FAIL|ERROR|skipped|expected failure)",l)
-            if m:r[m[1]]=m[2] not in("FAIL","ERROR")
+            if m:
+                r[m[1]]=m[2] not in("FAIL","ERROR")
+                if named:r[named]=r[m[1]]
+                named=None
         else:
             m=re.match(r"(test_\w+)\s+(ok|F|E|f|X|s)\b",l)
             if m:r[m[1]]=m[2] not in("F","E")

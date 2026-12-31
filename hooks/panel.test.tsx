@@ -237,7 +237,7 @@ test('the recall tool passes each question as its own argument', async ($, on) =
   expect(ran.at(-1)?.slice(-3)).toEqual(['--', 'where is the cap', '--root /'])
 })
 
-test('typing offers names with their category, and scopes narrow them', async ($, on) => {
+test('typing offers names with their category, and scopes narrow them', { options: { recallFirst: true } }, async ($, on) => {
   const ran: string[][] = []
   engine(on, { ...LOG, recent: { job: [], search: [{ at: 1, name: 'recall', detail: 'where is the cap' }] } }, ran)
   await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
@@ -285,7 +285,7 @@ test('every reply moves this session, priced at both models', async ($, on) => {
   expect(await shows($, { ...BAND, surface: 'desktop' }, /\$3\.50 saved now/)).toBe(true)
 })
 
-test('a grep points Claude at recall, once', async ($, on) => {
+test('a grep points Claude at recall, once', { options: { recallFirst: true } }, async ($, on) => {
   engine(on, LOG)
   const grep = async () => ((await $.tool.call({ tool: 'Bash', command: 'npm test && grep -rn cap src' })) as { context?: string[] }).context?.length ?? 0
   expect([await grep(), await grep(), await grep()]).toEqual([1, 0, 0])
@@ -294,7 +294,7 @@ test('a grep points Claude at recall, once', async ($, on) => {
   expect(await shows($, { ...PANE, surface: 'desktop' }, /^This session$/)).toBe(true)
 })
 
-test('an added section goes out with the prompt that names it, once', async ($, on) => {
+test('an added section goes out with the prompt that names it, once', { options: { recallFirst: true } }, async ($, on) => {
   engine(on, LOG)
   await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
   const say = async (text: string) => ((await $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } } as never)) as { context?: string[] }).context ?? []
@@ -370,7 +370,7 @@ test('a grep becomes recall arguments, and only a lone search does', () => {
   expect(isElsewhere('Bash', { command: 'grep -rn "/api" src' }, '/p')).toBe(false)
 })
 
-test('a grep that is still sent gets the recall answer, and the same one again runs', async ($, on) => {
+test('a grep that is still sent gets the recall answer, and the same one again runs', { options: { recallFirst: true } }, async ($, on) => {
   engine(on, LOG)
   let ran = 0
   on('tool.run', async () => { ran++; return { result: 'x' } as never })
@@ -384,7 +384,7 @@ test('a grep that is still sent gets the recall answer, and the same one again r
   expect(ran).toBe(2)
 })
 
-test('the main chat is not offered Grep, and other agents keep it', async ($, on) => {
+test('the main chat is not offered Grep, and other agents keep it', { options: { recallFirst: true } }, async ($, on) => {
   engine(on, LOG)
   on('tool.offer', () => ({ isOffered: true }) as never)
   const offer = (more: object) => $.tool.offer({ tool: 'Grep', provider: { kind: 'engine' }, for: 'list', ...more } as never)
@@ -511,4 +511,16 @@ test('a vague request holds edits until skill-chooser ran, and a notice does not
   expect(await run('Bash', { command: 'ls' })).toContain('frontend-design-direction') // the level's own skill comes next
   expect(await run('Skill', { skill: 'amanu-intelligence:frontend-design-direction' })).toBe('')
   expect(await run('Bash', { command: 'ls' })).toBe('')
+})
+
+test('with recall off, which is the default, Grep stays and runs as written', async ($, on) => {
+  engine(without(on, 'tool.register'), LOG)
+  on('tool.offer', () => ({ isOffered: true }) as never)
+  on('tool.run', () => ({ result: 'x' }) as never)
+  const tools: string[] = []
+  on('tool.register', (_, e) => { tools.push((e as unknown as { name: string }).name); return { value: undefined } as never })
+  await $.session.start({ cwd: '/project', surface: 'desktop', isInteractive: true })
+  expect(tools).toEqual([])
+  expect(await $.tool.offer({ tool: 'Grep', provider: { kind: 'engine' }, for: 'list' } as never)).toMatchObject({ isOffered: true })
+  expect(JSON.stringify(await $.tool.run({ tool: 'Grep', pattern: 'X', output_mode: 'content' } as never))).not.toContain('in place of grep')
 })

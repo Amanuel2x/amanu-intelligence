@@ -97,3 +97,23 @@ test('the hook refuses, then lets the call through once Claude has looked', asyn
   await bash('rm -rf build')
   expect(ran).toEqual(['ls build', 'rm -rf build'])
 })
+
+test('what Claude made itself may go, and only that', async ($, on) => {
+  const disk = new Set(['/tmp', '/tmp/theirs'])
+  on('session.root', () => ({ value: ROOT }))
+  on('session.cwd', () => ({ value: ROOT }))
+  on('session.model', () => ({ value: 'claude-opus-5-6' }))
+  on('fs.exists', (_, e) => ({ value: disk.has(e.path) }))
+  on('tool.call', (_, e) => {
+    for (const m of String((e as unknown as { command: string }).command).matchAll(/mkdir -p (\S+)/g)) disk.add(m[1]!)
+    return { result: '', text: '' } as never
+  })
+  const bash = async (command: string) => JSON.stringify(await $.tool.call({ tool: 'Bash', command } as never)).includes('Amanu guard')
+  expect(await bash('mkdir -p /tmp/mine && touch /tmp/mine/a')).toBe(false)
+  expect(await bash('rm -rf /tmp/mine')).toBe(false)
+  expect(await bash('mkdir -p /tmp/theirs')).toBe(false) // it was there before
+  expect(await bash('rm -rf /tmp/theirs')).toBe(true)
+  expect(await bash('rm -rf /tmp/scratch && mkdir -p /tmp/scratch && ls')).toBe(false) // nothing there to lose
+  disk.add('/tmp/later')
+  expect(await bash('rm -rf /tmp/later')).toBe(true)
+})

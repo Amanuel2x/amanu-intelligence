@@ -1,8 +1,56 @@
 # Benchmark
 
+## 2.0
+
+134 GitHub issues from SWE-bench Verified, 100 from Django and 34 from SymPy, that no version of the plugin had run. One try per setup, 938 runs, on one Linux machine on 30 December 2026. The [plan](plan-2.0.md) was written first. The build was frozen before the run and every run is in `results/swe-2.0.jsonl`.
+
+| | Solved | Django | SymPy | Cost per try | Cost per solved issue |
+|---|---|---|---|---|---|
+| Haiku, no plugin | 110 | 84 | 26 | $0.0101 | $0.0123 |
+| **Haiku, working rules only** | 107 | 82 | 25 | **$0.0072** | **$0.0090** |
+| Haiku, recall only | 110 | 84 | 26 | $0.0116 | $0.0141 |
+| Haiku, recall and rules | 109 | 83 | 26 | $0.0087 | $0.0108 |
+| Haiku, all of the test build, check off | 107 | 82 | 25 | $0.0095 | $0.0119 |
+| Haiku, all of it, Sonnet checks | 114 | 87 | 27 | $0.0434 | $0.0510 |
+| Sonnet, no plugin | 119 | 89 | 30 | $0.1294 | $0.1457 |
+
+Differences with a 95% interval, over tasks.
+
+| | Solved, points | Cost per solved issue |
+|---|---|---|
+| Rules against no plugin | -2.2 [-8.2, +3.0] | -26% [-35, -17] |
+| Recall against no plugin | 0.0 [-4.5, +4.5] | +15% [+3, +28] |
+| All of it against no plugin | -2.2 [-6.7, +2.2] | -3% [-13, +7] |
+| Checked against no plugin | +3.0 [-3.0, +9.0] | +316% [+253, +383] |
+| Checked against Sonnet | -3.7 [-9.0, +1.5] | -65% [-70, -60] |
+
+**What it says.** The rules save money and nothing here solves more than plain Haiku for sure. The plan asked if a checked Haiku is within 8 points of Sonnet. That is not shown. So 2.0 ships with the rules on and with recall and the check off.
+
+**The checker.** It read 131 changes. It passed 91 right ones and 10 wrong ones, rejected 10 wrong ones and 15 right ones, and was not sure about 5. A rejected change went to Sonnet. Counted before the time limit rule, that fixed 7 and broke 2.
+
+**What went wrong.** Six runs hit the 20 minute limit and count as unsolved, as the plan says. Three were hand-offs to Sonnet. In one of them a correct fix sat in `git stash` when time ran out, so the files looked untouched. 2.0.0 blocks that and reports a cut off hand-off as cut off. It was not in the tested build. Three runs touched a word the runner watches for, such as `github.com`, and dropping them changes no conclusion.
+
+**What was changed afterwards.** 2.0.0 is not the build that was tested. Recall is off, the rules say one search in place of one recall call, and the hand-off is safer.
+
+So the version you install got its own check, on 60 SWE-bench issues used in earlier tuning. One try each on a Mac, Haiku, 300 runs, in `results/swe-2.0-default.jsonl`. Used issues make this a weaker proof than the run above.
+
+| | Solved | Cost per solved issue | Against no plugin |
+|---|---|---|---|
+| No plugin | 50 of 60 | $0.0154 | |
+| Working rules only | 48 of 60 | $0.0125 | -18% [-28, -8] |
+| **2.0.0 as installed** | 50 of 60 | **$0.0114** | -26% [-37, -14] |
+| 2.0.0 without the project brief | 51 of 60 | $0.0112 | -27% [-35, -19] |
+| 2.0.0 without the skill library | 49 of 60 | $0.0113 | -26% [-35, -16] |
+
+The brief and the skill library made no difference that shows here, in cost or in issues solved.
+
+The runner is `swe2.py`. The scoring is `score2.py`, and `score2_default.py` for the second table.
+
+## 1.8.0
+
 Every run is a line in `results/`. `tune-1` and `tune-2` are the tasks the plugin was tuned on, so they prove nothing. `sealed` was run once, after the version was frozen. `swe-partial` was stopped early, so only count tasks that all five versions finished. `swe-tune-3` to `swe-tune-6` are tuning runs. `swe-final` and the `review` files are covered [below](#a-rule-that-did-not-ship).
 
-## Results
+### Results
 
 The same tasks went to Claude Code on Haiku with each plugin and with none. Two sets, run on 28 December 2026.
 
@@ -35,7 +83,7 @@ I also tried a rule that told Claude to stop once its tests pass. On 60 other SW
 ## What to know before you trust it
 
 - The author of the plugin built the first set. The bugs are planted by script in a copy of Python 3.14's library, which the model has likely seen in training.
-- All runs used Haiku. A bigger model may behave differently.
+- All 1.8.0 runs used Haiku. A bigger model may behave differently.
 - The search index is built before the clock starts, as it is in a project you already use.
 - Ruflo is missing because its server would not connect on the test machine.
 - SWE-bench ran on a Mac without the official Docker images. It covers Django 4.x and SymPy tasks where the official fix passes here. Compare the versions with each other and not with the public leaderboard.

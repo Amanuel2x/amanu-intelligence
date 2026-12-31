@@ -37,7 +37,7 @@ LOCK_STALE_S = 120
 DAY = 86_400
 MARKERS = ("package.json", "pyproject.toml", "requirements.txt", "go.mod", "Cargo.toml",
            "wrangler.toml", "Dockerfile", "docs/ARCHI.md", "docs/adr")
-FOOTER = "Query recall (/amanu-intelligence:recall) for details before grepping."
+OLD_FOOTER = "Query recall (/amanu-intelligence:recall) for details before grepping."  # still in briefs written before 2.0
 
 
 def _git(root, *args) -> str:
@@ -178,10 +178,10 @@ def _state_md(root: Path, tracked: list[str], head: str, branch: str) -> str:
             lines.append(f"- {_clean(p)}" + (f": {title}" if title else ""))
     out = ""
     for line in lines:
-        if len(out) + len(line) + len(FOOTER) + 2 > CAP:
+        if len(out) + len(line) + 1 > CAP:
             break
         out += line + "\n"
-    return out + FOOTER + "\n"
+    return out
 
 
 def refresh(root=".") -> dict:
@@ -416,7 +416,7 @@ def _self_check() -> None:
         state = refresh(root)
         md = (root / ".amanu/STATE.md").read_text()
         assert state == json.loads((root / ".amanu/state.json").read_text()) and state["files"] >= 4, state
-        assert len(md) <= CAP and md.endswith(FOOTER + "\n") and "package.json" in md, md
+        assert len(md) <= CAP and OLD_FOOTER not in md and "package.json" in md, md
         assert "`" not in md and "\x1b" not in md and "x" * 81 not in md, md
         assert excluded() == 1
         assert brief(root) == md

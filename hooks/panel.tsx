@@ -3,7 +3,9 @@
 import { atom, read, update } from 'claude-code'
 import type { Elements, ElementTable, EngineInterface, Register } from 'claude-code'
 
-import type { Audit, Usage as Habits, Act, Hit, Lookups, Packed, Past, Savings, Scope, Search, Tab } from '../types'
+import type { Audit, Usage as Habits, Act, Checking, Hit, Lookups, Packed, Past, Savings, Scope, Search, Tab } from '../types'
+import { above, asked as takeNote, begin as remember, check, desk, FIXER, fixerRefusal, jot, outcome, takeOver } from './check'
+import type { Desk } from './check'
 import { k, usd } from './format'
 import { gate } from './gate'
 import { memory, note, refusal } from './guard'
@@ -57,6 +59,7 @@ const NO_LIVE = { cost: 0, paid: 0, would: 0, replies: 0 }
 const live = atom({ plugin: 'amanu-intelligence', key: 'live' } as const, NO_LIVE, { shape: 'live-1' })
 const goal = atom({ plugin: 'amanu-intelligence', key: 'goal' } as const, '')
 const work = atom({ plugin: 'amanu-intelligence', key: 'work' } as const, NO_WORK, { shape: 'work-1' })
+const checked = atom({ plugin: 'amanu-intelligence', key: 'checked' } as const, null as Checking, { shape: 'checked-1' })
 const skipped = atom({ plugin: 'amanu-intelligence', key: 'skipped' } as const, '')
 const isWorking = atom({ plugin: 'amanu-intelligence', key: 'isWorking' } as const, false)
 const isHidden = atom({ plugin: 'amanu-intelligence', key: 'isHidden' } as const, false)
@@ -403,13 +406,66 @@ async function offer($: EngineInterface): Promise<Step | null> {
   const list = await read($, acts)
   if ((await read($, isWorking)) || list.some(isRunning)) return null
   const room = await read($, context)
-  const step = nextStep(await read($, work), room.window > 0 ? (100 * room.tokens) / room.window : 0, list.length === 0 && (await read($, goal)) === '')
+  const step = nextStep(await read($, work), room.window > 0 ? (100 * room.tokens) / room.window : 0, list.length === 0 && (await read($, goal)) === '', await read($, checked), checkerFor(await $.session.model()))
   return step?.id === (await read($, skipped)) ? null : step
 }
 
+// Set once from the plugin's options. The person can name the model, and then it is used whatever the chat runs on.
+let named = ''
+const checkerFor = (model: string) => named || above(short(model))
+
+/** Has the stronger model read the change. Shows it as a row, and adds it to the project's count. */
+async function inspect($: EngineInterface, job: Desk, by: string) {
+  const root = await $.session.root()
+  const at = await $.clock.now()
+  const id = `check-${at}`
+  await update($, acts, list => [...list, { id, kind: 'check' as const, name: 'check', detail: 'reading the change', model: by, count: 1, kept: 0, found: null, spots: [], calls: [id], now: '', at, seconds: null }].slice(-60))
+  const found = await check($, job, root, by, (await read($, work)).tests).catch(() => null)
+  const said = found && (found.verdict === 'validated' ? 'found nothing wrong' : found.verdict === 'rejected' ? found.problem || 'not complete' : `not sure. ${found.problem}`)
+  const now = await $.clock.now()
+  await update($, acts, list => (found ? list.map(a => (a.id === id ? { ...a, calls: [], detail: said ?? '', seconds: Math.round((now - at) / 1000) } : a)) : list.filter(a => a.id !== id)))
+  if (!found) return null
+  await update($, checked, () => ({ verdict: found.verdict, right: found.right, problem: found.problem, by }))
+  const cost = (found.usage && price(`${by}-5-6`, found.usage)) ?? 0
+  await record($, root, list => [...list, { at, by, verdict: found.verdict, right: found.right, problem: found.problem, usd: cost, seconds: Math.round((now - at) / 1000), fix: null }])
+  if (found.verdict === 'inconclusive') $.ui.toast(`${by} could not tell if the change is right. ${found.problem}`)
+  return found
+}
+
+/** Keeps every verdict in the project, so anyone can see how often it was right and what it cost. */
+async function record($: EngineInterface, root: string, change: (list: object[]) => object[]) {
+  const path = `${root}/.amanu/checks.json`
+  try {
+    if (!(await $.fs.exists(`${root}/.amanu/.gitignore`))) await $.fs.write(`${root}/.amanu/.gitignore`, '*\n')
+    const old: unknown = (await $.fs.exists(path)) ? JSON.parse(await $.fs.read(path)) : []
+    await $.fs.write(path, `${JSON.stringify(change(Array.isArray(old) ? old : []).slice(-200), null, 1)}\n`)
+  } catch {
+    // the record misses one
+  }
+}
+
+/** Passes a rejected change up and says what came of it, in words Claude can repeat to the person. */
+async function escalate($: EngineInterface, job: Desk, found: NonNullable<Awaited<ReturnType<typeof inspect>>>, signal?: AbortSignal): Promise<string> {
+  const root = await $.session.root()
+  const done = await takeOver($, job, root, found, signal)
+  await record($, root, list => list.map((c, i) => (i === list.length - 1 ? { ...c, fix: done.state, kept: done.kept } : c)))
+  if (done.state === 'changed' || done.state === 'late') await update($, checked, () => null)
+  return outcome(found, done)
+}
+
 /** Does the step. A press sends the prompt itself, so a draft in the box stays as it is. */
-async function take($: EngineInterface, step: Step): Promise<void> {
+async function take($: EngineInterface, step: Step, job: Desk): Promise<void> {
   await update($, skipped, () => step.id)
+  const by = checkerFor(await $.session.model())
+  if (by && /^(?:check|reject)-/.test(step.id)) {
+    // not awaited, both outlast the time a press may take
+    void (async () => {
+      const found = await inspect($, job, by)
+      if (!found) $.ui.toast('There is no code change in git to check.')
+      else if (step.id.startsWith('reject')) await $.prompt.submit({ text: await escalate($, job, found) })
+    })().catch(() => $.ui.toast('The check did not run.'))
+    return
+  }
   try {
     if (step.prompt !== null) {
       await $.prompt.submit({ text: step.prompt, asUser: true, consent: `Pressed ${step.label}` })
@@ -530,7 +586,10 @@ const FROM_INDEX = 'Answered from the project index'
 export const register: Register = (on, options) => {
   // ponytail: kept in the module, so a reload or a resumed session asks for one more look
   const seen = options.guard === false ? null : memory()
+  const job = desk()
+  named = typeof options.checkModel === 'string' && /^[\w.[\]-]{3,60}$/.test(options.checkModel) ? options.checkModel : ''
   const plan = options.chooser === true ? gate() : null // off by default, it costs more and no gain is shown yet
+  const hasRecall = options.recallFirst === true // off by default, it cost more and solved no more on small fixes
   let measuredAt = 0
   let greps = 0 // main-chat searches by grep since recall was last used
   const answered = new Set<string>() // searches recall has answered. Sent again word for word, one runs as written.
@@ -538,7 +597,7 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'amanu-console', description: 'Open the savings pane beside the chat' })
-    await $.tool.register({
+    if (hasRecall) await $.tool.register({
       name: 'recall',
       title: 'Recall',
       description: 'The search for this project. It replaces Grep. Pass questions for "where is X", "how does X work" and "what did we decide about X": it returns ranked `path:line [kind] heading` over code symbols, notes and past sessions, then the numbered source of the top symbols. Pass exact for a regex or every occurrence: it returns every match by file and line, with the enclosing symbol. Answer from what it returns, and open a file only for lines it does not show.',
@@ -567,7 +626,7 @@ export const register: Register = (on, options) => {
     await update($, acts, list => list.map(a => (a.calls.length > 0 ? { ...a, calls: [] } : a)))
     measuredAt = await $.clock.now()
     void measure($)
-    void learn($)
+    if (hasRecall) void learn($)
     try {
       const mine = await $.store.get(`recents ${await $.session.root()}`)
       if (Array.isArray(mine)) await update($, recents, () => mine.filter((m): m is string => typeof m === 'string'))
@@ -591,7 +650,7 @@ export const register: Register = (on, options) => {
     const started = await next(e)
     if (started.deny === undefined && started.agentId !== undefined) {
       const act: Act = {
-        id: started.agentId, kind: 'agent', name: e.subagentType.replace(/^.*:/, ''), detail: clip(e.description),
+        id: started.agentId, kind: 'agent', name: (e.subagentType ?? 'agent').replace(/^.*:/, ''), detail: clip(e.description),
         model: short(started.model), count: 0, kept: 0, found: null, spots: [], calls: [], now: '', at: await $.clock.now(), seconds: null,
       }
       // a resumed agent keeps its one row
@@ -610,6 +669,7 @@ export const register: Register = (on, options) => {
       const picked = await read($, packed)
       const asked = asGoal(picked.reduce((text, p) => text.replace(p.spot, ''), e.text).trim())
       if (asked !== null) void update($, goal, () => asked)
+      takeNote(job, e.text)
       const first = plan?.prompt(e.text, $.plugin.root)
       if (first) extra.push(first)
       if (picked.length > 0) {
@@ -619,7 +679,7 @@ export const register: Register = (on, options) => {
         const texts = named.map(p => (now.find(n => n.spot === p.spot) ?? p).text)
         if (texts.length > 0) extra.push(`Sections the user attached, read from disk just now. Work from these and do not reopen the files for them.\n${texts.join('\n')}`)
         await update($, packed, () => NO_PACK)
-      } else if (LOOKUP.test(e.text)) {
+      } else if (hasRecall && LOOKUP.test(e.text)) {
         extra.push(`To find where or how something works in this project, call ${RECALL} first. It answers in one call with the source. For an exact string or every occurrence pass it as exact.`)
       }
     }
@@ -651,6 +711,8 @@ export const register: Register = (on, options) => {
     const input = e as unknown as Record<string, unknown>
     const wait = e.agentId === undefined ? plan?.call(e.tool, input) : null
     if (wait) return { deny: wait }
+    const undone = fixerRefusal(job, e.agentId, e.tool, input)
+    if (undone) return { deny: undone }
     if (e.tool === 'Agent') {
       const ran = await next(e)
       if (seen && ran.deny === undefined) note(seen, { tool: 'Agent', input: { prompt: '' }, root: '', cwd: '' }, ran.text ?? '', true)
@@ -658,6 +720,14 @@ export const register: Register = (on, options) => {
     }
     const call = { tool: e.tool as string, input, root: await $.session.root(), cwd: await $.session.cwd() }
     const why = seen && await refusal(seen, call, path => $.fs.exists(path))
+    // git remembers the files as they were before the first change, so the check reads this request's work and nothing else
+    if (!why && /^(?:Edit|MultiEdit|Write|NotebookEdit|Bash)$/.test(call.tool)) {
+      try {
+        if (checkerFor(await $.session.model())) await remember($, job, call.root)
+      } catch {
+        // no check this time. The guard above still holds
+      }
+    }
     if (why) {
       // the stop stands even when its row cannot be drawn
       void $.clock.now().then(at => {
@@ -675,12 +745,14 @@ export const register: Register = (on, options) => {
         if (e.agentId === undefined) plan?.ran(e.tool, input, ran.isError !== true)
         if (seen) note(seen, call, output, ran.isError !== true)
         const said = output
+        if (e.agentId === undefined) jot(job, call.tool, input, said, ran.isError !== true, call.root)
+        if (/^(?:Edit|MultiEdit|Write|NotebookEdit)$/.test(call.tool) && !ran.isError) void update($, checked, () => null)
         void update($, work, w => add(w, call.tool, input, said, ran.isError !== true, call.root))
         const { kind } = describe(e.tool, input)
         const isAnswered = output.startsWith(FROM_INDEX)
         if (kind === 'recall') greps = 0
         // Said after the first grep and then every sixth, so it steers without nagging
-        if (kind === 'grep' && !isAnswered && !isElsewhere(e.tool, input, await $.session.root()) && e.agentId === undefined && ran.isError === undefined && ++greps % 6 === 1) {
+        if (hasRecall && kind === 'grep' && !isAnswered && !isElsewhere(e.tool, input, await $.session.root()) && e.agentId === undefined && ran.isError === undefined && ++greps % 6 === 1) {
           return { ...ran, context: [...(ran.context ?? []), `Search this project with ${RECALL}, not grep. Pass questions for "where is" and "how does", and exact for a regex or every occurrence. It costs fewer tokens.`] }
         }
         if (e.tool === 'SetGoal' && !ran.isError) void update($, goal, () => clip(input.condition))
@@ -692,9 +764,9 @@ export const register: Register = (on, options) => {
     }
   })
 
-  // The main chat searches with recall, so it is not offered Grep. Other agents may have no recall and keep it.
+  // With recall on, the main chat searches with it and is not offered Grep. Other agents may have no recall and keep it.
   on('tool.offer', { tool: 'Grep' }, async ($, e, next) => {
-    if (options.recallFirst === false || e.agentId !== undefined) return next(e)
+    if (!hasRecall || e.agentId !== undefined) return next(e)
     python ??= $.process.run(['python3', '--version']).then(ran => ran.exitCode === 0, () => false)
     return (await python) ? { isOffered: false } : next(e)
   })
@@ -703,7 +775,7 @@ export const register: Register = (on, options) => {
   // permission check and says what it is. What recall.py cannot answer in full runs as written.
   on('tool.run', async ($, e, next) => {
     const tool: string = e.tool
-    if (options.recallFirst === false || (tool !== 'Grep' && tool !== 'Bash')) return next(e)
+    if (!hasRecall || (tool !== 'Grep' && tool !== 'Bash')) return next(e)
     const input = e as unknown as Record<string, unknown>
     const args = asRecall(tool, input, await $.session.cwd())
     const same = JSON.stringify(args)
@@ -738,9 +810,27 @@ export const register: Register = (on, options) => {
     return { result: ran.exitCode === 0 ? ran.stdout.trim() || 'No hits. Try other words, or pass exact.' : `Recall did not run. Use grep in Bash. ${ran.stderr.trim().slice(-300)}` }
   })
 
+  // The plugin starts this agent itself, so the model is not told about it and pays nothing for it
+  on('agent.offer', async (_, e, next) => (e.agent === FIXER ? { isOffered: false } : next(e)))
+
+  // Before the answer stands, a stronger model reads the change. A rejected one is passed up once.
+  on('classic.Stop', async ($, e, next) => {
+    const ran = await next(e)
+    if (options.check !== true || ran.block !== undefined || e.stop_hook_active || job.isDone) return ran
+    job.isDone = true // once a request, so a fix is never checked round and round
+    try {
+      const by = checkerFor(await $.session.model())
+      const found = by && await inspect($, job, by)
+      return found && found.verdict === 'rejected' ? { ...ran, block: await escalate($, job, found, next.signal) } : ran
+    } catch {
+      return ran // no check, and nothing claims there was one
+    }
+  })
+
   on('turn.complete', async ($, e, next) => {
     const now = await $.clock.now()
     if (e.agentId !== undefined) {
+      job.answers.set(e.agentId, e.answer)
       const report = e.answer.length / 4 // this part did reach the chat that asked
       await update($, acts, list => list.map(a => (a.id === e.agentId ? { ...a, seconds: Math.round((now - a.at) / 1000), kept: a.kept - report } : a)))
       await update($, tally, t => ({ ...t, '#kept': (t['#kept'] ?? 0) - report }))
@@ -815,7 +905,7 @@ export const register: Register = (on, options) => {
           )}
         </Box>
         <Box flexShrink={0}>
-          {step ? Chip('next', step.label, () => take($, step), true) : Chip('search', 'Search', () => openAt('recall'), true)}
+          {step ? Chip('next', step.label, () => take($, step, job), true) : Chip('search', 'Search', () => openAt('recall'), true)}
           {Chip('open', 'Open', () => openAt('live'))}
           {Chip('hide', 'Hide', () => update($, isHidden, () => true))}
         </Box>
@@ -987,19 +1077,19 @@ export const register: Register = (on, options) => {
     const kept = counts['#kept'] ?? 0
     const full = room.window > 0 ? (100 * room.tokens) / room.window : 0
     const without = room.window > 0 ? (100 * (room.tokens + kept)) / room.window : 0
-    const COLOR = { agent: C.amber, recall: C.amber, skill: C.steel, grep: C.faint, tool: C.faint, guard: C.danger } as const
+    const COLOR = { agent: C.amber, recall: C.amber, skill: C.steel, grep: C.faint, tool: C.faint, guard: C.danger, check: C.amber } as const
 
     const row = (a: Act) => {
       const color = COLOR[a.kind]
       const isOpen = opened === a.id
       const isLive = isRunning(a)
-      const tail = isLive && a.kept < 100 ? 'now' : a.kind === 'guard' ? '' : a.kind === 'agent' ? (a.kept >= 100 ? `${k(a.kept)} kept out` : `${a.seconds}s`) : a.found !== null ? `${a.found} ${a.kind === 'recall' ? 'hit' : 'line'}${a.found === 1 ? '' : 's'}` : a.count > 1 ? `x${a.count}` : ''
+      const tail = isLive && a.kept < 100 ? 'now' : a.kind === 'guard' || a.kind === 'check' ? '' : a.kind === 'agent' ? (a.kept >= 100 ? `${k(a.kept)} kept out` : `${a.seconds}s`) : a.found !== null ? `${a.found} ${a.kind === 'recall' ? 'hit' : 'line'}${a.found === 1 ? '' : 's'}` : a.count > 1 ? `x${a.count}` : ''
       return (
         <Box key={a.id} flexDirection="column" width="100%">
           {Rule()}
           <Button key={`act-${a.id}`} label={`${a.name} ${a.detail}`} plain onPress={() => update($, openAct, () => (isOpen ? '' : a.id))}>
             <Box key={`face-${a.id}`} width="100%" gap={1} paddingX={1.5} paddingY={isTerminal ? 0 : 0.45} hover={{ backgroundColor: C.raised }}>
-              <Text color={isLive ? C.amber : color}>{isLive ? '▶' : a.kind === 'agent' || a.kind === 'recall' || a.kind === 'guard' ? '■' : '□'}</Text>
+              <Text color={isLive ? C.amber : color}>{isLive ? '▶' : a.kind === 'agent' || a.kind === 'recall' || a.kind === 'guard' || a.kind === 'check' ? '■' : '□'}</Text>
               <Box flexGrow={1} flexShrink={1}>
                 <Text wrap="end" color={C.muted}><Text color={a.kind === 'tool' || a.kind === 'grep' ? C.muted : C.text} weight="semibold">{a.name}</Text>{a.kind === 'agent' ? <Text color={C.steel}> {a.model}</Text> : ''} {a.now ? <Text color={C.amber}>{a.now}</Text> : a.detail}</Text>
               </Box>
@@ -1108,7 +1198,7 @@ export const register: Register = (on, options) => {
           <Text color={C.text} weight="semibold">{step.say}</Text>
         </Box>
         <Box width="100%">
-          {Chip('next', step.label, () => take($, step), true)}
+          {Chip('next', step.label, () => take($, step, job), true)}
           {Chip('skip', 'Skip', () => update($, skipped, () => step.id))}
         </Box>
         {Rule()}
